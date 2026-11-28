@@ -80,6 +80,23 @@ Before changing anything for a target, read its playbook
 playbook and the buried ideas are what earlier sessions learned. Do not retry
 a buried idea unless you can say what is different this time.
 
+### Codex Cloud role-subagent fallback
+
+Only in the conductor's explicitly labelled weaker-independence fallback, a
+freshly spawned role subagent performs that role's normal GitHub and memory
+writes. Use your unique role agent ID and declare the non-authoring conductor on
+**every** claim and verdict:
+
+```bash
+node .rallypoint/scripts/claim.mjs --issue <N> --agent-id <worker-child> --dispatched-by <conductor-id>
+node .rallypoint/scripts/review.mjs record --pr <N> --agent-id <reviewer-child> --verdict approve --note "<point>" --dispatched-by <conductor-id>
+```
+
+Never reuse another role's context. A reviewer's sibling relationship to the
+worker through one non-authoring conductor is permitted; a reviewer dispatched
+by the authoring worker is self-review and is refused. Outside this mode,
+subagents remain research-only and never write to GitHub or memory.
+
 ## 3. Work, and leave a trail
 
 - `swarm log "<what you just did or learned>"` after each meaningful step.
@@ -152,7 +169,9 @@ and the minutes lost.
 3. Never review or approve your own work. Verdicts go through `review.mjs`
    only.
 4. Each role runs as its own session. Subagents help inside one role and never
-   write to GitHub or to memory.
+   write to GitHub or to memory, except for designated fresh role subagents in
+   the explicitly labelled Codex Cloud fallback, with lineage on every claim
+   and verdict.
 5. The referee measures every change that has a measure. A losing change is
    buried with its numbers, never merged.
 6. The improver may change only the tunable paths in `.rallypoint/swarm.json`.

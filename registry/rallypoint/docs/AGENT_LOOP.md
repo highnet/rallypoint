@@ -141,6 +141,9 @@ node .rallypoint/scripts/claim.mjs \
 The script takes the highest-priority claimable issue. Pass `--issue <N>` only
 when an operator names a specific one — and pass it as a flag, never as a bare
 number, which is refused outright rather than silently claiming something else.
+A designated role subagent in Swarm's explicitly labelled Codex Cloud fallback
+also passes `--dispatched-by <conductor-id>`; the claim comment retains that
+lineage. Ordinary workers omit it.
 
 `claim.mjs` also publishes the branch it prescribes (`CLAIM_BRANCH`) to the
 remote, pointing at the integration branch tip, so the claim is visible to a
@@ -189,7 +192,10 @@ node .rallypoint/scripts/review.mjs record \
 ```
 
 A verdict binds to the head SHA it was recorded against, so any push invalidates
-it. Before opening a pull request, a worker runs `preflight.mjs` to confirm
+it. A reviewer subagent dispatched by the authoring worker is refused with
+`--dispatched-by <worker-id>`; worker and reviewer siblings dispatched by the
+same non-authoring conductor remain independent. Before opening a pull request,
+a worker runs `preflight.mjs` to confirm
 `record` will be able to resolve an authoring session at all:
 
 ```bash

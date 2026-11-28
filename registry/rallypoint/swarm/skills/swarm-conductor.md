@@ -20,9 +20,11 @@ session and uses the same lease, slot, budget and retro checks below.
 - **Claude Code local**. Sign in with `claude auth login` and run
   `swarm doctor --runtime claude-local`. Dispatch with
   `swarm dispatch --runtime claude-local --prompt '<role prompt>'`.
-- **Claude Code cloud**. Enable the Claude remote-session tools and run
-  `swarm doctor` in the remote checkout. Start each role with a fresh
-  remote session.
+- **Claude Code cloud**. Sign in to a claude.ai account with
+  `claude auth login`, enable Cloud sessions, and use a pushed branch with an
+  upstream. Run `swarm doctor --runtime claude-cloud`, then dispatch with
+  `swarm dispatch --runtime claude-cloud --branch <branch> --prompt '<role prompt>'`.
+  Each invocation creates one fresh `claude --cloud` session.
 - **Codex local**. Run `codex login` and
   `swarm doctor --runtime codex-local`. Dispatch with
   `swarm dispatch --runtime codex-local --prompt '<role prompt>'`.
@@ -34,6 +36,29 @@ session and uses the same lease, slot, budget and retro checks below.
   Codex Cloud ([openai/codex#50182](https://github.com/openai/codex/issues/50182)),
   open a separate task in the Codex Cloud UI with the same role prompt and
   track it until it finishes.
+
+## Codex Cloud subagent fallback — weaker independence
+
+Use this only when the operator explicitly chooses it because separate Cloud
+tasks are unavailable through `openai/codex#50182`. Start one conductor task in
+the Cloud UI with this skill. The conductor only surveys, dispatches, waits and
+verifies: it never edits code, claims an issue, opens a PR, records a verdict or
+writes role memory.
+
+For every role, spawn a **new role subagent with fresh context** and a unique
+role agent ID. Request zero inherited turns where the client exposes that
+control; never reuse a child or send another role into its context. Give the
+child the dry run's generated prompt and require this lineage on every claim
+and verdict:
+
+```bash
+node .rallypoint/scripts/claim.mjs --issue <N> --agent-id <worker-child> --dispatched-by <conductor-id>
+node .rallypoint/scripts/review.mjs record --pr <N> --agent-id <reviewer-child> --verdict approve --note "<point>" --dispatched-by <conductor-id>
+```
+
+A reviewer dispatched by the authoring worker is refused. Siblings dispatched
+by the non-authoring conductor remain independent. This exception does not make
+ordinary nested research subagents writers; they remain read-only.
 
 ## Each tick
 
@@ -56,19 +81,13 @@ session and uses the same lease, slot, budget and retro checks below.
    files with `swarm dispatch --runtime <runtime> --role <role> --agent <unique role agent id> --dry-run`.
    Add `--issue <N>` for a worker or `--pr <N>` for a merger, fixer or reviewer.
    Add `--target <target>` if the job was chosen from a target queue.
-   If validation fails, do not lease the job. Each role has its own guard:
-   - **merger, fixer, reviewer**: lease the pull request first,
-     `node .rallypoint/scripts/lease.mjs --role <role> --pr <N> --agent-id <conductor id>`.
-   - **planner, janitor**: lease the role,
-     `node .rallypoint/scripts/lease.mjs --role <role> --agent-id <conductor id>`.
-   - **worker**: no lease. `claim.mjs` is atomic, so two workers can never
-     hold one issue. Dispatch at most as many workers as there are claimable
-     issues.
-   - **improver**: no lease. Dispatch one only when
-     `node .rallypoint/scripts/improvement.mjs status` exits `0`.
+   If validation fails, do not dispatch the job. The real `swarm dispatch`
+   acquires the role lease with the role agent's ID before starting the client;
+   a refused lease means nothing is launched. Workers instead use the atomic
+   `claim.mjs` inside their role. Dispatch one improver only when
+   `node .rallypoint/scripts/improvement.mjs status` exits `0`.
 
-   A lease refused because someone holds it means skip that job. Any other
-   refusal (a usage error, an unreadable source) means stop and escalate.
+   Any refusal caused by an unreadable source means stop and escalate.
 5. Start **one separate session per dispatch** using the selected runtime.
    When `RALLYPOINT_CODEX_CLOUD_ENV` is set and no runtime was selected,
    `swarm dispatch` defaults to Codex Cloud. Local commands stream in the
@@ -81,10 +100,11 @@ session and uses the same lease, slot, budget and retro checks below.
    session on that branch. The generated prompt opens a session and takes the
    exact role and item with `swarm next`, which records the assignment.
 
-   Verify the retro with `swarm retros --session <session ID> --limit 1 --json`
-   before reusing the slot. If the role could not open a session, inspect
-   its output for its doctor failure. If a hosted task is still running or
-   its status is uncertain, keep its slot reserved.
+   Structured dispatch waits for the role and verifies its retro, plus the
+   recorded PR for a worker, before releasing the lease and slot. If the role
+   could not open a session, inspect its output for its doctor failure. If a
+   hosted task is still running or its status is uncertain, keep its slot and
+   lease reserved.
 
 
 6. Count every dispatch against `budget`. At the budget, stop dispatching and

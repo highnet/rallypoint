@@ -2,17 +2,24 @@ import { spawnSync } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { runtimeCommand } from "./local-runtime.mjs";
+
 const CALL_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 15_000;
 export const DEFAULT_MAX_WAIT_MS = 2 * 60 * 60 * 1000;
 
-const runCodex = (args, { cwd, input, timeout = CALL_TIMEOUT_MS } = {}) => spawnSync("codex", args, {
-  cwd,
-  input,
-  encoding: "utf8",
-  timeout,
-  env: { ...process.env, NO_COLOR: "1" },
-});
+const runCodex = (args, { cwd, input, timeout = CALL_TIMEOUT_MS } = {}) => {
+  const env = { ...process.env, NO_COLOR: "1" };
+  const [command, ...prefix] = runtimeCommand("codex-cloud", { env, platform: process.platform });
+  return spawnSync(command, [...prefix, ...args], {
+    cwd,
+    input,
+    encoding: "utf8",
+    timeout,
+    env,
+    shell: false,
+  });
+};
 
 const taskUrlsFrom = (stdout) => [...new Set(
   stdout?.match(/https:\/\/[^\s/?#]+\/codex\/tasks\/[\w-]+/g) ?? [],

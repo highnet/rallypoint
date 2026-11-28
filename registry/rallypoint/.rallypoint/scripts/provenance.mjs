@@ -1,12 +1,10 @@
 // Who authored the branch under review.
 //
 // Split out of `review.mjs` so the rules that identify a pull request's author
-// are testable without a live `gh`. Nothing in this loop gates on that
-// identity anymore — any claimed session may review any pull request,
-// including one it authored — but the identity itself still matters: it is
-// what a request-changes verdict is traced back to when deciding who should
-// pick up the fix, and what `reconcile.mjs`/`preflight.mjs` exist to recover
-// or predict.
+// are testable without a live `gh`. Review gates use that identity to refuse
+// self-approval, including approval by a subagent the author dispatched. It
+// also traces request-changes verdicts back to who should pick up the fix, and
+// is what `reconcile.mjs`/`preflight.mjs` exist to recover or predict.
 
 // GitHub's closing keywords. Anchored to the start of a line, with an optional
 // list marker, so a reference inside prose ("this closes #999 in spirit")

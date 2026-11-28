@@ -24,6 +24,7 @@ const { parseScore, compareScores, referee, validateMeasure } = await lib("refer
 const { createMemory } = await lib("memory.mjs");
 const { parseSwarmConfig, allTargets } = await lib("config.mjs");
 const { renderUiConfig, uiConfigFrom } = await lib("ui-config.mjs");
+const { dispatchClaudeCloud } = await lib("claude-cloud.mjs");
 const { dispatchCodexCloud } = await lib("codex-cloud.mjs");
 const { dispatchLocal, doctorRuntime } = await lib("local-runtime.mjs");
 
@@ -136,6 +137,29 @@ await test("Codex Cloud dispatch stops polling when the wait limit expires", asy
   }), /Keep the slot reserved/);
   assert.equal(now, 20_000);
   assert.deepEqual(timeouts, [20_000, 5_000]);
+});
+
+await test("Claude Cloud dispatch submits one fresh session and requires one returned handle", async () => {
+  const sessionUrl = "https://claude.ai/code/session_abc123";
+  const calls = [];
+  const result = await dispatchClaudeCloud({ cwd: "/test", prompt: "/swarm-agent\nDo one role" }, {
+    run: (args, options) => {
+      calls.push([args, options]);
+      return { status: 0, stdout: `Cloud session started\n${sessionUrl}\n` };
+    },
+  });
+  assert.deepEqual(result, { sessionUrl, status: "submitted" });
+  assert.deepEqual(calls, [[["--cloud", "/swarm-agent\nDo one role"], { cwd: "/test" }]]);
+
+  for (const response of [
+    { status: 0, stdout: "no session handle" },
+    { status: 0, stdout: `${sessionUrl} ${sessionUrl.replace("abc123", "other")}` },
+    { status: 1, stdout: sessionUrl },
+  ]) {
+    await assert.rejects(dispatchClaudeCloud({ cwd: "/test", prompt: "one role" }, {
+      run: () => response,
+    }), /Check https:\/\/claude.ai\/code before submitting again/);
+  }
 });
 
 const L = (...names) => names.map((name) => ({ name }));
@@ -1275,7 +1299,8 @@ try {
       ["HTTP 401: Bad credentials", /authentication failed/],
     ]) {
       const output = await rp(["swarm", "doctor", "--json"], { expect: 1, extraEnv: { FAKE_GH_IDENTITY_ERROR: message } });
-      assert.match(JSON.parse(output).checks.find(({ name }) => name === "gh").detail, pattern);
+      const parsed = JSON.parse(output.slice(output.indexOf("{")));
+      assert.match(parsed.checks.find(({ name }) => name === "gh").detail, pattern);
     }
   });
 
@@ -1338,6 +1363,8 @@ process.stdin.on("end", () => {
         assert.deepEqual(JSON.parse(json), { runtime, childStatus });
       }
       assert.equal(doctorRuntime(runtime, { env: runtimeEnv }).ok, true);
+      const cloudRuntime = runtime.replace("-local", "-cloud");
+      assert.equal(doctorRuntime(cloudRuntime, { env: runtimeEnv }).ok, true);
     }
 
     assert.equal(doctorRuntime("codex-local", {
@@ -1478,15 +1505,13 @@ process.stdin.on("end", () => {
     await rp(["swarm", "log", "after end"], { expect: 2 });
   });
 
-  await test("exact dispatch preflight reads only, and both local clients leave a retro in order", async () => {
+  await test("exact dispatch preflight reads only, and all four clients leave a PR and retro in order", async () => {
     const dir = await mkdtemp(resolve(fixture, "serial-runtime-"));
     const source = String.raw`#!/usr/bin/env node
 const { execFileSync } = require("node:child_process");
-let prompt = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (data) => { prompt += data; });
-process.stdin.on("end", () => {
-  const expected = process.argv.includes("exec") ? "$swarm-agent" : "/swarm-agent";
+const args = process.argv.slice(2);
+const perform = (prompt) => {
+  const expected = args.includes("exec") ? "$swarm-agent" : "/swarm-agent";
   if (!prompt.startsWith(expected + "\n")) process.exit(7);
   const agent = prompt.match(/prepare --agent ([a-z-]+)/)[1];
   const run = (...args) => JSON.parse(execFileSync(process.execPath, [".rallypoint/swarm/swarm.mjs", ...args, "--json"], { encoding: "utf8" }));
@@ -1494,9 +1519,24 @@ process.stdin.on("end", () => {
   const job = run("next", "web", "--only", "worker", "--issue", "5");
   if (job.ref !== 5) process.exit(8);
   run("log", "Verified the dispatched issue");
-  run("retro", "--well", "Recorded through the local runtime");
+  run("assign", "--pr", "501");
+  run("retro", "--well", "Recorded through the runtime");
   console.log(session.id);
-});
+};
+if (args[0] === "--cloud") {
+  perform(args[1]);
+  console.log("https://claude.ai/code/session_test");
+} else if (args[0] === "cloud" && args[1] === "status") {
+  console.log("[READY] worker");
+} else {
+  let prompt = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (data) => { prompt += data; });
+  process.stdin.on("end", () => {
+    perform(prompt);
+    if (args[0] === "cloud" && args[1] === "exec") console.log("https://chatgpt.com/codex/tasks/task_test");
+  });
+}
 `;
     for (const [name, packageName] of [["claude", "@anthropic-ai/claude-code"], ["codex", "@openai/codex"]]) {
       const packageDir = resolve(dir, "node_modules", packageName);
@@ -1512,6 +1552,10 @@ process.stdin.on("end", () => {
     }
     const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
     const extraEnv = { [pathKey]: [dir, process.env[pathKey]].join(delimiter) };
+    const remote = resolve(dir, "remote.git");
+    sh("git", "init", "--bare", remote);
+    sh("git", "remote", "add", "origin", remote);
+    sh("git", "push", "-u", "origin", "HEAD:main");
     const refsBefore = sh("git", "for-each-ref");
     const writeCount = () => db.swarm_sessions.length + db.swarm_progress.length + db.swarm_retros.length;
     for (const runtime of ["codex-local", "claude-local"]) {
@@ -1528,10 +1572,30 @@ process.stdin.on("end", () => {
       assert.equal(ret.retros[0].role, "worker");
       assert.equal(db.swarm_sessions.find((session) => session.id === id).status, "ended");
     }
+    for (const runtime of ["claude-cloud", "codex-cloud"]) {
+      const output = await rp([
+        "swarm", "dispatch", "--runtime", runtime, "--role", "worker", "--issue", "5", "--target", "web",
+        "--agent", runtime, "--env", "test", "--branch", "main",
+      ], { extraEnv });
+      assert.match(output, /verified retro/);
+      const session = db.swarm_sessions.find((entry) => entry.agent === runtime);
+      assert.equal(session.pr, 501);
+      assert.equal(session.status, "ended");
+      assert.equal(db.swarm_retros.filter((entry) => entry.session_id === session.id).length, 1);
+    }
     const args = ["swarm", "dispatch", "--runtime", "codex-local", "--dry-run", "--json"];
     const pr = JSON.parse(await rp([...args, "--role", "reviewer", "--pr", "21", "--target", "web"], { extraEnv }));
     assert.equal(pr.item.kind, "pr");
     assert.equal(pr.item.number, 21);
+    for (const cloudRuntime of ["claude-cloud", "codex-cloud"]) {
+      const cloudPlan = JSON.parse(await rp([
+        "swarm", "dispatch", "--runtime", cloudRuntime, "--role", "reviewer", "--pr", "21", "--target", "web",
+        "--agent", `${cloudRuntime}-21`, "--env", "test", "--branch", "main", "--dry-run", "--json",
+      ], { extraEnv }));
+      assert.equal(cloudPlan.item.number, 21);
+      assert.match(cloudPlan.prompt, cloudRuntime.startsWith("claude") ? /^\/swarm-agent/ : /^\$swarm-agent/);
+      assert.ok(cloudPlan.files.includes(`${cloudRuntime.startsWith("claude") ? ".claude" : ".agents"}/skills/swarm-agent/SKILL.md`));
+    }
     assert.match(await rp([...args, "--role", "worker", "--issue", "21"], { expect: 2 }), /not an open issue/);
     assert.match(await rp([...args, "--role", "reviewer", "--issue", "5"], { expect: 2 }), /requires exactly --pr/);
     assert.match(await rp([...args, "--role", "planner"], { expect: 2 }), /no eligible work for planner/);

@@ -10,6 +10,7 @@
 // Exits non-zero, with the failing step's full output, on the first failure.
 
 import { execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -35,6 +36,8 @@ const server = createServer(async (req, res) => {
   if (req.headers.apikey !== "anon-key") return send(401, { message: "no apikey" });
   const path = new URL(req.url, "http://x").pathname;
   if (path === "/rest/v1/rpc/swarm_schema_version") return send(200, 1);
+  if (path === "/rest/v1/rpc/swarm_heartbeat_ready") return send(200, true);
+  if (path === "/rest/v1/rpc/swarm_realtime_status") return send(200, { publication: true, missing: [] });
   if (path === "/rest/v1/rpc/swarm_check") {
     return body.p_secret === SECRET
       ? send(200, { ok: true, schema_version: 1 })
@@ -129,10 +132,20 @@ try {
   await step("--version", ["--version"], (out) => expect(out.includes(version), `printed ${out.trim()}, not ${version}`));
   await step("add loop", ["add", "loop"], (out) => expect(/Campaign ready\./.test(out), "no 'Campaign ready.'"));
   await step("init (fake gh)", ["init"]);
-  await step("add swarm", ["add", "swarm"], (out) => expect(/Campaign ready\./.test(out), "no 'Campaign ready.'"));
+  await step("add swarm", ["add", "swarm"], (out) => {
+    expect(/Campaign ready\./.test(out), "no 'Campaign ready.'");
+    for (const client of [".claude", ".agents"]) {
+      for (const role of ["agent", "conductor", "genesis", "steward", "strategist"]) {
+        expect(existsSync(resolve(repo, client, "skills", `swarm-${role}`, "SKILL.md")), `missing ${client} swarm-${role} skill`);
+      }
+    }
+  });
   await step("swarm doctor", ["swarm", "doctor", "--json"], (out) => {
     const report = JSON.parse(out.slice(out.indexOf("{")));
     expect(report.ok === true, `doctor not ok: ${JSON.stringify(report.checks.filter((c) => c.level === "fail"))}`);
+    for (const name of ["heartbeat", "realtime"]) {
+      expect(report.checks.find((check) => check.name === name)?.level === "ok", `${name} is not ok`);
+    }
   });
 
   await writeFile(resolve(repo, "plan.json"), JSON.stringify([{ title: "Smoke task", body: "AC: it exists", prio: "p2" }]));

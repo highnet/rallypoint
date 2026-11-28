@@ -51,7 +51,7 @@ export const EXIT = {
 // fell through to "claim whatever is next", handing out a different issue
 // with no error. `strays` below is what makes that loud instead of
 // silent.
-const FLAGS_WITH_VALUE = ["--agent-id", "--issue", "--plan"];
+const FLAGS_WITH_VALUE = ["--agent-id", "--dispatched-by", "--issue", "--plan"];
 
 /**
  * @param {string[]} argv Arguments after the script path.
@@ -86,6 +86,7 @@ export const parseArgs = (argv) => {
 
   return {
     agentId: values("--agent-id").at(0),
+    dispatchedBy: values("--dispatched-by").at(0),
     requestedIssue: values("--issue").at(0),
     // Three is the documented plan length; a longer list is truncated rather
     // than refused, because a verbose caller is not a broken one.
@@ -273,6 +274,13 @@ export const branchSlug = (title) =>
     .replace(/^-|-$/g, "")
     .slice(0, 42);
 
+export const claimComment = (agentId, dispatchedBy, plans = []) => [
+  `Claimed by Rallypoint agent \`${agentId}\`.`,
+  ...(dispatchedBy ? [`Dispatched by Rallypoint agent \`${dispatchedBy}\`.`] : []),
+  "",
+  ...plans.map((plan) => `- ${plan}`),
+].join("\n");
+
 /**
  * @param {{
  *   argv: string[],
@@ -292,7 +300,7 @@ export const claim = ({
   stderr = console.error,
   afterClaim = () => {},
 }) => {
-  const { agentId, requestedIssue, plans, strays } = parseArgs(argv);
+  const { agentId, dispatchedBy, requestedIssue, plans, strays } = parseArgs(argv);
 
   if (strays.length > 0) {
     stderr(
@@ -313,6 +321,13 @@ export const claim = ({
   if (!SAFE_AGENT_ID.test(agentId)) {
     stderr(
       `Agent id "${agentId}" must match ${SAFE_AGENT_ID}: letters, digits, dot, underscore, and hyphen only.`,
+    );
+    return EXIT.usage;
+  }
+
+  if (dispatchedBy !== undefined && !SAFE_AGENT_ID.test(dispatchedBy)) {
+    stderr(
+      `Dispatching agent id "${dispatchedBy}" must match ${SAFE_AGENT_ID}: letters, digits, dot, underscore, and hyphen only.`,
     );
     return EXIT.usage;
   }
@@ -428,11 +443,7 @@ export const claim = ({
         config.labels.claimed,
       );
       issueMutated = true;
-      const body = [
-        `Claimed by Rallypoint agent \`${agentId}\`.`,
-        "",
-        ...plans.map((plan) => `- ${plan}`),
-      ].join("\n");
+      const body = claimComment(agentId, dispatchedBy, plans);
       gh("issue", "comment", String(issue.number), "--body", body);
     } catch (error) {
       // Order matters here.

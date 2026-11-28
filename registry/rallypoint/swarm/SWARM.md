@@ -157,16 +157,32 @@ npx rallypoint swarm dispatch --runtime codex-local --role reviewer --pr 34 --ag
 
 The check reads the named GitHub item, verifies it fits the role, and lists
 the instruction files it found. It neither starts a client nor reserves
-work. Acquire any role lease through `lease.mjs`, then run the same command
-without `--dry-run`. A worker claims its named issue from inside its role.
-After the foreground client exits, check the reported session with
-`swarm retros --session <session-id> --limit 1 --json` before dispatching again.
+work. Run the same command without `--dry-run` to dispatch. Rallypoint then
+acquires any role lease with the role agent's ID, starts one isolated session,
+waits for it, verifies the retro (and a worker's recorded PR), and releases the
+lease only after verification. A worker claims its named issue from inside its
+role. On a timeout or uncertain Cloud status, the lease and slot stay reserved
+for inspection rather than being reused automatically.
 
 ### Claude Code cloud
 
-Use Claude Code's remote-session tools to start one separate remote session
-per role. Set up GitHub access and Rallypoint memory in the remote checkout.
-Run `swarm doctor` there before using the environment for roles.
+Sign in to a claude.ai account with `claude auth login`; API-only and
+third-party-provider credentials cannot create Cloud sessions. Enable cloud
+sessions for the organization, connect GitHub, and configure Rallypoint memory
+in the remote environment. Check out the branch to dispatch from, push it, and
+set its upstream. `swarm doctor --runtime claude-cloud` checks the login and
+that the branch is pushed.
+
+```bash
+node .rallypoint/swarm/swarm.mjs dispatch --runtime claude-cloud --role worker \
+  --issue 12 --agent vienna-worker-12 --branch main
+```
+
+The adapter runs `claude --cloud` once with the generated prompt and requires
+exactly one returned session URL. Each role gets a fresh Cloud session.
+Rallypoint waits for the role's PR/retro evidence before releasing its slot. If
+submission is uncertain, inspect https://claude.ai/code before retrying so a
+role is never submitted twice.
 
 ### Codex local
 
@@ -178,21 +194,29 @@ one foreground `codex exec` process from the repository root. The launcher
 uses Codex's workspace-write sandbox and enables network access for GitHub
 and Swarm memory.
 
-Both local runtimes inherit your environment and stream output. The command
-reports the role process's exit code and returns `0` on success or `1` for
-any nonzero child exit. With `--json`, stdout contains `{ runtime, childStatus }`
-and role output streams to stderr. The default wait is two hours.
-Override it with `--max-wait-seconds`. After a timeout, inspect the role's
-checkout, pull request and retro before retrying. After a normal exit, check
-the role's retro before reusing its slot.
+Both local runtimes inherit your environment, use an isolated session file, and
+stream output. The command reports the role process's exit code and returns `0`
+on success or `1` for any nonzero child exit. With `--json`, stdout contains
+`{ runtime, childStatus }` for a prompt-only dispatch; structured dispatch also
+returns the verified session and retro. Role output streams to stderr. The
+default wait is two hours. Override it with `--max-wait-seconds`. After a
+timeout, inspect the role's checkout, pull request and retro before retrying.
 
 ### Codex cloud
 
 The CLI may see no environments created under Settings → Codex Cloud
-([openai/codex#50182](https://github.com/openai/codex/issues/50182)). If it
-cannot see yours, start each role as a separate task in the Codex Cloud UI
-with the same role prompt. Keep its slot occupied until the task finishes
-and verify its retro before starting another role.
+([openai/codex#50182](https://github.com/openai/codex/issues/50182)). Doctor
+uses the read-only `codex cloud list --env <id> --limit 1 --json` probe to check
+that the selected environment is visible. Prefer one separate task per role in
+the Codex Cloud UI with the generated role prompt when CLI discovery fails.
+Keep its slot occupied until the task finishes and its PR/retro is verified.
+
+The last-resort alternative is the explicitly labelled **Codex Cloud subagent
+fallback — weaker independence** in the conductor skill. It is never selected
+automatically: one UI-started conductor task spawns a fresh role subagent per
+job, the conductor never authors, and every child claim and verdict carries
+`--dispatched-by <conductor-id>`. Do not use it when separate Cloud tasks are
+available.
 
 Choose a Codex Cloud environment for this repository that the submitting
 Codex CLI account can access. Configure GitHub access and the Rallypoint
@@ -248,7 +272,9 @@ lesson, so nobody retries it blindly.
 3. Never review or approve your own work. Verdicts go through `review.mjs`
    only.
 4. Each role runs as its own session. Subagents help inside one role and never
-   write to GitHub or memory.
+   write to GitHub or memory, except as designated role subagents in the
+   explicitly labelled Codex Cloud weaker-independence fallback. Those role
+   subagents declare `--dispatched-by` on every claim and verdict.
 5. Every change with a measure is refereed. Losing changes are buried, never
    merged.
 6. The improver may change only `tunablePaths`. The referee, the scripts, the

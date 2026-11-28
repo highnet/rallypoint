@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { allTargets, parseSwarmConfig } from "./lib/config.mjs";
+import { dispatchClaudeCloud } from "./lib/claude-cloud.mjs";
 import { DEFAULT_MAX_WAIT_MS, dispatchCodexCloud } from "./lib/codex-cloud.mjs";
 import { dispatchLocal, doctorRuntime } from "./lib/local-runtime.mjs";
 import { MemoryError, memoryFromEnv } from "./lib/memory.mjs";
@@ -53,8 +54,8 @@ const option = (name) => {
 const selectedRuntime = () => {
   const runtime = flag("runtime") ? option("runtime")
     : process.env.RALLYPOINT_CODEX_CLOUD_ENV ? "codex-cloud" : undefined;
-  if ((runtime !== undefined || flag("runtime")) && !["claude-local", "codex-local", "codex-cloud"].includes(runtime)) {
-    throw new UsageError("--runtime must be claude-local, codex-local or codex-cloud");
+  if ((runtime !== undefined || flag("runtime")) && !["claude-local", "claude-cloud", "codex-local", "codex-cloud"].includes(runtime)) {
+    throw new UsageError("--runtime must be claude-local, claude-cloud, codex-local or codex-cloud");
   }
   return runtime;
 };
@@ -154,6 +155,7 @@ const loadLoopConfig = () => {
 };
 
 const sessionPath = () => {
+  if (process.env.RALLYPOINT_SWARM_SESSION_PATH) return resolve(cwd, process.env.RALLYPOINT_SWARM_SESSION_PATH);
   let gitDir;
   try {
     gitDir = resolve(cwd, git("rev-parse", "--git-dir"));
@@ -260,7 +262,7 @@ ${strong("Planning and learning")}
   retros [--since-change] [--role r] [--session id] [--limit n]
   metrics                        ship rate, claim → close, retros waiting
   status                         JSON snapshot for the conductor
-  dispatch --runtime claude-local|codex-local|codex-cloud --prompt "<prompt>"
+  dispatch --runtime claude-local|claude-cloud|codex-local|codex-cloud --prompt "<prompt>"
            [--branch <branch>] [--env <environment>]
            [--max-wait-seconds <seconds>]
                                  start one role, stream local output, and wait
@@ -282,10 +284,32 @@ commands.doctor = async () => {
     const { ok, detail } = doctorRuntime(runtime, { cwd });
     add(runtime, ok, detail);
     if (runtime === "codex-cloud") {
-      const configured = Boolean(option("env") ?? process.env.RALLYPOINT_CODEX_CLOUD_ENV);
+      const environment = option("env") ?? process.env.RALLYPOINT_CODEX_CLOUD_ENV;
+      const configured = Boolean(environment);
       add("codex-cloud environment", configured, configured
-        ? "environment selected (CLI discovery remains subject to openai/codex#50182)"
+        ? `environment ${environment} selected`
         : "pass --env or set RALLYPOINT_CODEX_CLOUD_ENV");
+      if (configured) {
+        const probe = spawnSync("codex", ["cloud", "list", "--env", environment, "--limit", "1", "--json"], {
+          cwd, encoding: "utf8", timeout: 15_000, env: { ...process.env, NO_COLOR: "1" }, shell: false,
+        });
+        add("codex-cloud discovery", probe.status === 0, probe.status === 0
+          ? "the Codex CLI can resolve this environment"
+          : "the Codex CLI cannot resolve this environment; check the ID and openai/codex#50182, or use the explicitly labelled Cloud UI subagent fallback");
+      }
+    }
+    if (runtime === "claude-cloud") {
+      try {
+        const branch = git("branch", "--show-current");
+        const upstream = branch ? git("rev-parse", "--abbrev-ref", "@{upstream}") : "";
+        const ahead = upstream ? Number(git("rev-list", "--count", "@{upstream}..HEAD")) : 0;
+        const ready = Boolean(branch && upstream) && ahead === 0;
+        add("claude-cloud checkout", ready, ready
+          ? `${branch} is pushed; Claude Cloud will clone that branch`
+          : "use a pushed branch with an upstream and no unpushed commits");
+      } catch {
+        add("claude-cloud checkout", false, "use a pushed branch with an upstream and no unpushed commits");
+      }
     }
   }
 
@@ -1314,7 +1338,7 @@ const validateDispatch = async (runtime, repository) => {
   if ((flag("agent") && !option("agent")) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(agent)) {
     throw new UsageError("--agent must be a short ID containing letters, numbers, dots, underscores or hyphens");
   }
-  const claude = runtime === "claude-local";
+  const claude = runtime === "claude-local" || runtime === "claude-cloud";
   const files = [
     `${claude ? ".claude" : ".agents"}/skills/swarm-agent/SKILL.md`,
     ".rallypoint/swarm/skills/swarm-agent.md",
@@ -1353,11 +1377,57 @@ const validateDispatch = async (runtime, repository) => {
     `${claude ? "/" : "$"}swarm-agent`,
     "Run one role. Read the native swarm-agent skill and its shared Rallypoint instructions.",
     `Use \`${cli} prepare --agent ${agent}\` and then \`${next}\`.`,
+    "The dispatcher owns any role lease and verifies your retro; do not acquire or release that lease yourself.",
     ref ? `Work only on ${ref.kind === "pr" ? "pull request" : "issue"} #${ref.number}. Stop if it is unavailable; never substitute another item.` : "",
     role === "worker" ? `Claim it with \`node .rallypoint/scripts/claim.mjs --issue ${ref.number} --agent-id ${agent}\`.` : "",
     "Log progress, leave one retro, and report the session ID.",
   ].filter(Boolean).join("\n");
   return { runtime, role, target, agent, item: ref ? { ...ref, title: item.title, url: item.html_url } : null, files, prompt };
+};
+
+const LEASED_ROLES = new Set(["merger", "fixer", "reviewer", "planner", "janitor"]);
+
+const acquireRoleLease = async (plan) => {
+  if (!plan || !LEASED_ROLES.has(plan.role)) return null;
+  const { lease } = await import(new URL("../scripts/lib/lease.mjs", import.meta.url).href);
+  const config = transportModule.loadConfig();
+  const target = plan.item?.kind === "pr" ? ["--pr", String(plan.item.number)] : [];
+  const argv = ["--role", plan.role, ...target, "--agent-id", plan.agent];
+  const code = lease({ argv, config, gh });
+  if (code !== 0) throw new Error(`role lease was not acquired (lease exited ${code}); nothing was dispatched`);
+  return { argv, config, lease };
+};
+
+const releaseRoleLease = (held) => {
+  if (!held) return;
+  const code = held.lease({ argv: ["--release", ...held.argv], config: held.config, gh });
+  if (code !== 0) throw new Error(`role completed but its lease could not be released (lease exited ${code})`);
+};
+
+const awaitRoleRetro = async (plan, maxWaitMs) => {
+  const { agent } = plan;
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    const [session] = await memory.select("swarm_sessions", {
+      filters: { agent: `eq.${agent}` }, order: "started_at.desc", limit: 1,
+    });
+    if (session) {
+      const [retro] = await memory.select("swarm_retros", {
+        filters: { session_id: `eq.${session.id}` }, limit: 1,
+      });
+      if (retro) {
+        if (plan.role === "worker" && !Number.isSafeInteger(session.pr)) {
+          throw new Error(`${agent} recorded a retro without recording its pull request. Inspect the issue and session before retrying.`);
+        }
+        return { session, retro };
+      }
+      if (["ended", "abandoned"].includes(session.status)) {
+        throw new Error(`${agent} ended without a retro. Inspect the session before releasing its slot or retrying.`);
+      }
+    }
+    await delay(Math.min(15_000, Math.max(1, deadline - Date.now())));
+  }
+  throw new Error(`${agent} has not recorded a retro. Keep its slot reserved and inspect the role session before retrying.`);
 };
 
 commands.dispatch = async () => {
@@ -1382,15 +1452,31 @@ commands.dispatch = async () => {
     out(plan, JSON.stringify(plan, null, 2));
     return EXIT.OK;
   }
-  if (runtime !== "codex-cloud") {
-    const previous = readSession()?.id;
+  if (plan && !memory.canWrite()) {
+    throw new UsageError("structured dispatch requires RALLYPOINT_SWARM_SECRET so Rallypoint can verify the role's retro");
+  }
+  if (runtime === "claude-cloud") {
+    const current = git("branch", "--show-current");
+    if (!current || (branch && branch !== current)) {
+      throw new UsageError("claude-cloud uses the current branch; check out --branch before dispatching");
+    }
+    const upstream = git("rev-parse", "--abbrev-ref", "@{upstream}");
+    if (!upstream || Number(git("rev-list", "--count", "@{upstream}..HEAD")) !== 0) {
+      throw new UsageError("claude-cloud requires a pushed branch with an upstream and no unpushed commits");
+    }
+  }
+  const heldLease = await acquireRoleLease(plan);
+  if (runtime !== "codex-cloud" && runtime !== "claude-cloud") {
+    const childSessionPath = join(dirname(sessionPath()), "dispatched", `${plan?.agent ?? randomBytes(5).toString("hex")}.json`);
+    const childEnv = { ...process.env, RALLYPOINT_SWARM_SESSION_PATH: childSessionPath };
+    delete childEnv.RALLYPOINT_SWARM_SESSION;
     let beating = false;
     const timer = memory.canWrite() ? setInterval(async () => {
       if (beating) return;
       beating = true;
       try {
-        const session = readSession();
-        if (session?.id && session.id !== previous) await pulse(session.id);
+        const session = existsSync(childSessionPath) ? readJsonFile(childSessionPath) : null;
+        if (session?.id) await pulse(session.id);
       } catch (error) {
         console.error(`swarm heartbeat: ${error.message}`);
       } finally {
@@ -1400,21 +1486,51 @@ commands.dispatch = async () => {
     let childStatus;
     try {
       childStatus = await dispatchLocal({
-        runtime, cwd: root, prompt, maxWaitMs,
+        runtime, cwd: root, prompt, maxWaitMs, env: childEnv,
         stdout: asJson ? process.stderr : "inherit",
       });
     } finally {
       clearInterval(timer);
     }
-    out({ runtime, childStatus }, `${runtime} exited with code ${childStatus}.`);
+    const completion = plan && childStatus === 0 ? await awaitRoleRetro(plan, maxWaitMs) : null;
+    if (completion) releaseRoleLease(heldLease);
+    out(
+      plan
+        ? { runtime, childStatus, sessionId: completion?.session.id ?? null, retro: completion?.retro ?? null }
+        : { runtime, childStatus },
+      completion
+        ? `${runtime} exited with code ${childStatus}; verified retro #${completion.retro.id} for session ${completion.session.id}.`
+        : `${runtime} exited with code ${childStatus}.`,
+    );
     return childStatus === 0 ? EXIT.OK : EXIT.ERROR;
+  }
+
+  if (runtime === "claude-cloud") {
+    const result = await dispatchClaudeCloud({ cwd: root, prompt });
+    console.error(`Claude Cloud session submitted: ${result.sessionUrl}`);
+    const completion = plan ? await awaitRoleRetro(plan, maxWaitMs) : null;
+    if (completion) releaseRoleLease(heldLease);
+    out(
+      { ...result, sessionId: completion?.session.id ?? null, retro: completion?.retro ?? null },
+      completion
+        ? `Claude Cloud session ${result.sessionUrl}; verified retro #${completion.retro.id} for session ${completion.session.id}.`
+        : `Claude Cloud session ${result.status}: ${result.sessionUrl}`,
+    );
+    return EXIT.OK;
   }
 
   const result = await dispatchCodexCloud({
     cwd, environment, branch, prompt, maxWaitMs,
     onSubmitted: (url) => console.error(`Codex Cloud task submitted: ${url}`),
   });
-  out(result, `Codex Cloud task ${result.status}: ${result.taskUrl}`);
+  const completion = plan && result.status !== "error" ? await awaitRoleRetro(plan, maxWaitMs) : null;
+  if (completion) releaseRoleLease(heldLease);
+  out(
+    { ...result, sessionId: completion?.session.id ?? null, retro: completion?.retro ?? null },
+    completion
+      ? `Codex Cloud task ${result.status}: ${result.taskUrl}; verified retro #${completion.retro.id} for session ${completion.session.id}.`
+      : `Codex Cloud task ${result.status}: ${result.taskUrl}`,
+  );
   return result.status === "error" ? EXIT.ERROR : EXIT.OK;
 };
 

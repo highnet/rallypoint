@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   access,
@@ -10,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const cli = resolve(root, "packages/cli/bin/rallypoint.mjs");
@@ -181,8 +182,34 @@ else { console.error("fake gh: unhandled " + args.join(" ")); process.exit(1); }
     await rm(initFixture, { recursive: true, force: true });
   }
 
+  const { claim, claimComment, parseArgs } = await import(pathToFileURL(resolve(fixture, ".rallypoint/scripts/lib/claim.mjs")).href);
+  assert.deepEqual(parseArgs(["--agent-id", "worker-child", "--dispatched-by", "conductor", "--issue", "93"]), {
+    agentId: "worker-child", dispatchedBy: "conductor", requestedIssue: "93", plans: [], strays: [],
+  });
+  assert.equal(
+    claimComment("worker-child", "conductor", ["Ship it"]),
+    "Claimed by Rallypoint agent `worker-child`.\nDispatched by Rallypoint agent `conductor`.\n\n- Ship it",
+  );
+  let mutations = 0;
+  const invalidLineage = claim({
+    argv: ["--agent-id", "worker-child", "--dispatched-by", "bad id"],
+    config: {}, gh: () => { mutations += 1; throw new Error("unexpected GitHub call"); },
+    stdout: () => {}, stderr: () => {},
+  });
+  assert.equal(invalidLineage, 1);
+  assert.equal(mutations, 0, "invalid lineage is refused before any GitHub read or mutation");
+
+  const { resolveApproval } = await import(pathToFileURL(resolve(fixture, ".rallypoint/scripts/verdicts.mjs")).href);
+  const review = (reviewer, dispatchedBy) => [{
+    commitId: "head-93", submittedAt: "2026-11-28T00:00:00Z",
+    body: `<!-- rallypoint-review\nverdict: approve\nhead: head-93\nreviewer: ${reviewer}\nissued: ${reviewer}-93${dispatchedBy ? `\ndispatched-by: ${dispatchedBy}` : ""}\n-->`,
+  }];
+  assert.equal(resolveApproval({ reviews: review("worker-child"), head: "head-93", worker: "worker-child" }).selfApproved, true);
+  assert.equal(resolveApproval({ reviews: review("reviewer-child", "worker-child"), head: "head-93", worker: "worker-child" }).selfApproved, true);
+  assert.equal(resolveApproval({ reviews: review("reviewer-child", "conductor"), head: "head-93", worker: "worker-child" }).approved, true, "siblings dispatched by one conductor are independent");
+
   console.log(
-    "CLI smoke test passed: inspect, dry-run, install, repeat, hard conflict, AGENTS.md soft conflict, init preconditions, init labels and empty repositories.",
+    "CLI smoke test passed: inspect, dry-run, install, repeat, conflicts, init, claim lineage, and subagent review independence.",
   );
 } finally {
   await rm(fixture, { recursive: true, force: true });

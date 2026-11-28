@@ -31,12 +31,17 @@ const commandFor = ({ executable, packageName }, { env, platform }) => {
   return [executable];
 };
 
+export const runtimeCommand = (runtime, options) => {
+  const localName = ["codex-cloud", "claude-cloud"].includes(runtime) ? runtime.replace("-cloud", "-local") : runtime;
+  return commandFor(runtimes[localName], options);
+};
+
 const installFix = ({ executable, packageName }) =>
   `${executable} CLI was not found on PATH. Install it with npm install -g ${packageName} and reopen your terminal.`;
 
 export const doctorRuntime = (runtime, { cwd, env = process.env, platform = process.platform } = {}) => {
-  const spec = runtimes[runtime === "codex-cloud" ? "codex-local" : runtime];
-  const [command, ...prefix] = commandFor(spec, { env, platform });
+  const spec = runtimes[["codex-cloud", "claude-cloud"].includes(runtime) ? runtime.replace("-cloud", "-local") : runtime];
+  const [command, ...prefix] = runtimeCommand(runtime, { env, platform });
   const run = (...args) => spawnSync(command, [...prefix, ...args], {
     cwd, env, timeout: 10_000, stdio: "ignore", shell: false,
   });

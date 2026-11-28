@@ -299,6 +299,10 @@
           "target": ".rallypoint/swarm/lib/config.mjs"
         },
         {
+          "source": "swarm/lib/claude-cloud.mjs",
+          "target": ".rallypoint/swarm/lib/claude-cloud.mjs"
+        },
+        {
           "source": "swarm/lib/codex-cloud.mjs",
           "target": ".rallypoint/swarm/lib/codex-cloud.mjs"
         },

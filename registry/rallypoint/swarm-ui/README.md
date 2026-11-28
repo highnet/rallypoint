@@ -63,7 +63,7 @@ in `checks` and `review` mode. No page assumes a score exists.
 | Variable | Required | Notes |
 | -------- | -------- | ----- |
 | `NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL` | yes | your project's URL |
-| `NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY` | yes | the publishable (anon) key; RLS keeps it read-only |
+| `NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY` | yes | the publishable key or legacy anon key; RLS keeps it read-only |
 | `RALLYPOINT_GITHUB_REPO` | for GitHub views | `owner/name`: lanes, delivery, merged PRs, skills |
 | `RALLYPOINT_GITHUB_TOKEN` | for private repos | server-side only; a fine-grained token for that one repository with read-only Contents, Issues and Pull requests; also raises rate limits |
 | `RALLYPOINT_GITHUB_API_URL` | no | GitHub Enterprise Server API, e.g. `https://ghe.example.com/api/v3` |
@@ -128,7 +128,7 @@ or "Paused".
   PostgREST, with the reader's own access token. The session cookie stays
   httpOnly; the `liveToken()` Server Action (`_lib/live-token.ts`) returns
   that token only to a request that already carries a valid session cookie.
-  The service-role key and the swarm secret never reach the app.
+  Keep the Supabase secret key, legacy service-role key, and swarm secret out of the app.
 - **An existing project** that applied an older `schema.sql`: run
   `.rallypoint/swarm/realtime.sql` in the SQL editor. `npx rallypoint swarm
   doctor` names it when the publication is incomplete.

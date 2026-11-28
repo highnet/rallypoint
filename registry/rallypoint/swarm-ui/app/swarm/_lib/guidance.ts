@@ -221,9 +221,9 @@ export function supabaseMissingGuidance(missing: string[]): Guidance {
     title: "Memory is not connected yet",
     problem: `The dashboard reads the swarm's memory from your own Supabase project, and ${missing
       .map((name) => `\`${name}\``)
-      .join(" and ")} ${missing.length === 1 ? "is" : "are"} not set.`,
+      .join(" and ")} ${missing.length === 1 ? "needs" : "need"} valid configuration.`,
     steps: [
-      "In the [Supabase dashboard](https://supabase.com/dashboard), open the project and choose Connect (or Project Settings → API Keys). Copy the project URL, `https://<project-ref>.supabase.co`, and the publishable (anon) key. Never use the service-role key here.",
+      "In the [Supabase dashboard](https://supabase.com/dashboard), open the project and choose Connect (or Project Settings → API Keys). Copy the project URL, `https://<project-ref>.supabase.co`, and the publishable key (or legacy anon key). Keep Supabase secret and legacy service-role keys out of the dashboard.",
       `Set \`${SUPABASE_URL_VAR}\` and \`${SUPABASE_KEY_VAR}\` where the app runs: on Vercel, Project → Settings → Environment Variables, environment Production ([how](${VERCEL_ENV_DOCS})); locally, in \`.env.local\`. Both are safe to expose; RLS keeps the key read-only.`,
       "If you have not yet: paste `.rallypoint/swarm/schema.sql` into the project's SQL Editor and run it, then run `npx rallypoint swarm init`.",
       REDEPLOY_STEP,
@@ -252,7 +252,7 @@ export function supabaseUnreachableGuidance(detail: string): Guidance {
     problem: "The dashboard has a Supabase URL and key, but the project did not answer usefully.",
     steps: [
       `Check that \`${SUPABASE_URL_VAR}\` is the project URL, \`https://<project-ref>.supabase.co\`, from Connect in the Supabase dashboard.`,
-      `Check that \`${SUPABASE_KEY_VAR}\` is that project's publishable (anon) key.`,
+      `Check that \`${SUPABASE_KEY_VAR}\` is that project's publishable key or legacy anon key.`,
       "If the project is paused (free projects pause after a week idle), restore it from its dashboard page.",
       REDEPLOY_STEP,
     ],

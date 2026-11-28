@@ -55,8 +55,8 @@ requests, labels, reviews, merges. Swarm adds:
    decides who hears a change). Applied an older `schema.sql`? Re-apply it,
    or run just `.rallypoint/swarm/realtime.sql`; `swarm doctor` says when.
 
-3. Connect it. This asks for the project URL, the publishable (anon) key,
-   the service-role key (hidden, used once, never saved) and the swarm
+3. Connect it. This asks for the project URL, the publishable key (or legacy anon key),
+   the Supabase secret key (or legacy service-role key, hidden and used once) and the swarm
    secret (hidden, 16+ characters, or leave it empty to generate one):
 
    ```bash
@@ -70,7 +70,7 @@ requests, labels, reviews, merges. Swarm adds:
 
    ```bash
    export RALLYPOINT_SUPABASE_URL=https://<project>.supabase.co
-   export RALLYPOINT_SUPABASE_KEY=<publishable (anon) key>
+   export RALLYPOINT_SUPABASE_KEY=<publishable key or legacy anon key>
    export RALLYPOINT_SWARM_SECRET=<the swarm secret>
    ```
 

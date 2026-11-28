@@ -8,7 +8,8 @@ import type { SwarmTable, SwarmTables } from "./types";
  * delete or RPC-with-side-effects call anywhere in the swarm UI.
  *
  * Token: the signed-in user's access token (cookie `rp-swarm-token`, private
- * mode) or else the publishable key. RLS decides what each can read.
+ * mode) or the legacy anon JWT. The publishable key goes in apikey.
+ * RLS decides what each request can read.
  */
 
 export const TOKEN_COOKIE = "rp-swarm-token";
@@ -18,6 +19,19 @@ export const ENV_KEY = "NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY";
 
 export type SupabaseEnv = { url: string; key: string };
 
+const isJwt = (value: string) => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value);
+
+function isPrivilegedKey(key: string): boolean {
+  if (key.startsWith("sb_secret_")) return true;
+  if (!isJwt(key)) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8"));
+    return payload?.role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
 export function readSupabaseEnv(): { env: SupabaseEnv | null; missing: string[] } {
   // Read at runtime (indexed access is not inlined at build), so a deploy can
   // change these without a rebuild. Only server code reads them.
@@ -25,7 +39,7 @@ export function readSupabaseEnv(): { env: SupabaseEnv | null; missing: string[] 
   const key = process.env[ENV_KEY]?.trim() ?? "";
   const missing: string[] = [];
   if (!url) missing.push(ENV_URL);
-  if (!key) missing.push(ENV_KEY);
+  if (!key || isPrivilegedKey(key)) missing.push(ENV_KEY);
   if (missing.length > 0) return { env: null, missing };
   return { env: { url: url.replace(/\/+$/, ""), key }, missing };
 }
@@ -33,7 +47,7 @@ export function readSupabaseEnv(): { env: SupabaseEnv | null; missing: string[] 
 export async function readSessionToken(): Promise<string | null> {
   const jar = await cookies();
   const value = jar.get(TOKEN_COOKIE)?.value;
-  return value ? value : null;
+  return value && isJwt(value) ? value : null;
 }
 
 export type ReadError = {
@@ -54,14 +68,15 @@ export type SelectOptions = {
   limit?: number;
   /** Extra PostgREST filters, e.g. { status: "eq.working", id: "in.(1,2)" }. */
   filters?: Record<string, string>;
-  /** Force the anon key even when a session token exists. */
+  /** Read without the signed-in user even when a session token exists. */
   anon?: boolean;
 };
 
 function headers(env: SupabaseEnv, token: string | null): Record<string, string> {
+  const bearer = token ?? (isJwt(env.key) ? env.key : null);
   return {
     apikey: env.key,
-    Authorization: `Bearer ${token ?? env.key}`,
+    ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
     Accept: "application/json",
   };
 }
@@ -239,7 +254,7 @@ export async function sendMagicLink(
 /** `GET /auth/v1/user`: true when the access token is valid. */
 export async function verifyToken(token: string): Promise<boolean> {
   const { env } = readSupabaseEnv();
-  if (!env) return false;
+  if (!env || !isJwt(token)) return false;
   try {
     const res = await fetch(`${env.url}/auth/v1/user`, {
       headers: { apikey: env.key, Authorization: `Bearer ${token}` },

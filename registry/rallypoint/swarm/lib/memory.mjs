@@ -32,7 +32,7 @@ export const createMemory = ({ url, key, secret, fetchImpl = globalThis.fetch } 
         signal,
         headers: {
           apikey: key,
-          Authorization: `Bearer ${key}`,
+          ...(/^[\w-]+\.[\w-]+\.[\w-]+$/.test(key) ? { Authorization: `Bearer ${key}` } : {}),
           "Content-Type": "application/json",
           Accept: "application/json",
           ...headers,

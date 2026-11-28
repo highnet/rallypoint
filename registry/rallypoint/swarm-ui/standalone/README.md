@@ -23,12 +23,12 @@ is missing.
 | Variable | Required | What for |
 | -------- | -------- | -------- |
 | `NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL` | yes | your Supabase project's URL |
-| `NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY` | yes | the publishable (anon) key; RLS keeps it read-only |
+| `NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY` | yes | the publishable key or legacy anon key; RLS keeps it read-only |
 | `RALLYPOINT_GITHUB_REPO` | for GitHub views | `owner/name` |
 | `RALLYPOINT_GITHUB_TOKEN` | no | a read-only token; raises rate limits, reads private repos |
 | `RALLYPOINT_GITHUB_API_URL` | no | GitHub Enterprise Server API URL |
 
-Never add the service-role key or `RALLYPOINT_SWARM_SECRET` here.
+Keep Supabase secret keys, legacy service-role keys, and `RALLYPOINT_SWARM_SECRET` out of this configuration.
 
 ## Live updates
 

@@ -273,7 +273,7 @@ left join lateral (
   limit 1
 ) p on true
 where s.status = 'working'
-  and s.last_seen_at > now() - interval '2 hours'
+  and s.last_seen_at > now() - interval '10 minutes'
 order by s.last_seen_at desc;
 
 -- "Claim to close" is measured on worker sessions: from the session opening
@@ -291,7 +291,7 @@ with
       (select count(*) from public.swarm_sessions) as sessions,
       (select count(*) from public.swarm_progress) as progress,
       (select count(*) from public.swarm_sessions
-         where status = 'working' and last_seen_at > now() - interval '2 hours') as working
+         where status = 'working' and last_seen_at > now() - interval '10 minutes') as working
   )
 select
   coalesce((select value #>> '{}' from public.swarm_settings where key = 'protocol_version'), 'p1')
@@ -303,7 +303,7 @@ select
   (select round((percentile_cont(0.5) within group (
        order by extract(epoch from (ended_at - started_at)) / 60.0))::numeric, 1)
      from public.swarm_sessions
-     where role = 'worker' and ended_at is not null) as median_claim_to_close_minutes,
+     where role = 'worker' and status = 'ended' and ended_at is not null) as median_claim_to_close_minutes,
   case when c.sessions = 0 then null
        else round(c.progress::numeric / c.sessions, 2) end as progress_per_session,
   (select count(*) from public.swarm_retros r, last_change l
@@ -427,6 +427,53 @@ begin
     raise exception 'invalid swarm secret' using errcode = '28P01';
   end if;
 end;
+$$;
+
+-- Heartbeats never revive an ended or swept session. Both writes test the
+-- current row in the UPDATE, so a sweep racing a heartbeat cannot overwrite
+-- a recently refreshed session.
+create or replace function public.swarm_heartbeat(p_secret text, p_session uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.swarm_assert_secret(p_secret);
+  update public.swarm_sessions
+    set last_seen_at = greatest(last_seen_at, now())
+    where id = p_session and status = 'working';
+  return found;
+end;
+$$;
+
+create or replace function public.swarm_sweep(p_secret text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  swept integer;
+begin
+  perform public.swarm_assert_secret(p_secret);
+  update public.swarm_sessions
+    set status = 'abandoned', ended_at = last_seen_at
+    where status = 'working' and last_seen_at <= now() - interval '10 minutes';
+  get diagnostics swept = row_count;
+  return swept;
+end;
+$$;
+
+-- Leave the original schema version available to older CLIs.
+create or replace function public.swarm_heartbeat_ready()
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(has_function_privilege(to_regprocedure('public.swarm_heartbeat(text,uuid)'), 'EXECUTE'), false)
+     and coalesce(has_function_privilege(to_regprocedure('public.swarm_sweep(text)'), 'EXECUTE'), false)
 $$;
 
 create or replace function public.swarm_writable(p_table text)
@@ -632,6 +679,12 @@ revoke all on function public.swarm_set_secret(text) from public, anon, authenti
 -- once to set the secret over the API instead of the SQL editor.
 grant execute on function public.swarm_set_secret(text) to service_role;
 revoke all on function public.swarm_assert_secret(text) from public, anon, authenticated;
+revoke all on function public.swarm_heartbeat_ready() from public;
+grant execute on function public.swarm_heartbeat_ready() to anon, authenticated;
+revoke all on function public.swarm_heartbeat(text, uuid) from public;
+revoke all on function public.swarm_sweep(text) from public;
+grant execute on function public.swarm_heartbeat(text, uuid) to anon, authenticated;
+grant execute on function public.swarm_sweep(text) to anon, authenticated;
 revoke all on function public.swarm_write(text, text, jsonb) from public;
 revoke all on function public.swarm_update(text, text, text, jsonb) from public;
 revoke all on function public.swarm_set_setting(text, text, jsonb) from public;

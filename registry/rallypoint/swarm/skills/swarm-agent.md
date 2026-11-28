@@ -16,6 +16,22 @@ idea with its numbers, a hand-off message.
    a workaround for a missing secret or schema.
 3. Run `swarm prepare --agent <your agent id>`.
 
+4. Keep your session alive on hosted runners as well as on a local checkout.
+   Log progress every few minutes while working. For a command that may run
+   silently for more than a few minutes, start a heartbeat in the same shell
+   and keep that shell alive until the command completes:
+
+   ```sh
+   node .rallypoint/swarm/swarm.mjs heartbeat --watch-pid "$$" &
+   heartbeat_pid=$!
+   trap 'kill "$heartbeat_pid" 2>/dev/null || true' EXIT
+   # Run the long operation here in this shell.
+   ```
+
+   A hosted launcher cannot heartbeat a session stored in a different
+   checkout. Run the watcher where you ran `swarm prepare`. The watcher exits
+   when the shell exits or the session is no longer working.
+
 ## 2. Take your role
 
 ```bash

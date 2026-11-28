@@ -880,24 +880,30 @@ if (process.env.RALLYPOINT_SWARM_TEST_DATABASE_URL) {
     assert.deepEqual(status(), { publication: true, missing: [] });
     const lifecycle = psql("-c", `begin;
       select public.swarm_set_secret('test-secret-for-heartbeat');
-      insert into public.swarm_sessions (agent, last_seen_at)
-        values ('heartbeat-fresh', now() - interval '9 minutes'),
-               ('heartbeat-boundary', now() - interval '10 minutes'),
-               ('heartbeat-expired', now() - interval '30 minutes');
+      set local role anon;
+      select public.swarm_heartbeat_ready();
+      reset role;
+      insert into public.swarm_sessions (agent, role, status, started_at, last_seen_at, ended_at)
+        values ('heartbeat-fresh', 'worker', 'working', now() - interval '9 minutes', now() - interval '9 minutes', null),
+               ('heartbeat-boundary', 'worker', 'working', now() - interval '20 minutes', now() - interval '10 minutes', null),
+               ('heartbeat-expired', 'worker', 'working', now() - interval '50 minutes', now() - interval '30 minutes', null),
+               ('worker-ended', 'worker', 'ended', now() - interval '90 minutes', now() - interval '30 minutes', now() - interval '30 minutes');
       select string_agg(agent, ',' order by agent) from public.swarm_fleet;
-      select sessions_working from public.swarm_metrics;
+      select sessions_working, median_claim_to_close_minutes from public.swarm_metrics;
       select public.swarm_sweep('test-secret-for-heartbeat');
       select public.swarm_sweep('test-secret-for-heartbeat');
       select count(*) from public.swarm_sessions where status = 'abandoned' and ended_at = last_seen_at;
+      select median_claim_to_close_minutes from public.swarm_metrics;
       select public.swarm_heartbeat('test-secret-for-heartbeat', id) from public.swarm_sessions where agent = 'heartbeat-boundary';
       select public.swarm_heartbeat('test-secret-for-heartbeat', id) from public.swarm_sessions where agent = 'heartbeat-fresh';
       rollback;`);
-    assert.deepEqual(lifecycle.trim().split(/\r?\n/), ["heartbeat-fresh", "1", "2", "0", "2", "f", "t"]);
+    assert.deepEqual(lifecycle.trim().split(/\r?\n/), ["t", "heartbeat-fresh", "1|60.0", "2", "0", "2", "60.0", "f", "t"]);
   });
 }
 
 // What swarm_realtime_status() answers; null = the function is missing.
 let realtimeStatus = { publication: true, missing: [] };
+let heartbeatReady = true;
 let nextId = 1;
 const reads = [];
 const secretsSet = [];
@@ -921,6 +927,11 @@ const server = createServer(async (req, res) => {
   if (path.startsWith("rpc/")) {
     const fn = path.slice(4);
     if (fn === "swarm_schema_version") return send(200, 1);
+    if (fn === "swarm_heartbeat_ready") {
+      return heartbeatReady === null
+        ? send(404, { code: "PGRST202", message: "Could not find the function public.swarm_heartbeat_ready" })
+        : send(200, heartbeatReady);
+    }
     if (fn === "swarm_realtime_status") {
       return realtimeStatus === null ? send(404, { code: "PGRST202", message: "Could not find the function public.swarm_realtime_status" }) : send(200, realtimeStatus);
     }
@@ -1158,6 +1169,22 @@ process.stdin.on("end", () => {
   await test("doctor passes with memory, secret and gh", async () => {
     const out = JSON.parse(await rp(["swarm", "doctor", "--json"]));
     assert.equal(out.ok, true, JSON.stringify(out.checks.filter((c) => !c.ok)));
+  });
+
+  await test("doctor requires the heartbeat upgrade even when the original schema check passes", async () => {
+    try {
+      for (const value of [null, false]) {
+        heartbeatReady = value;
+        const out = JSON.parse(await rp(["swarm", "doctor", "--json"], { expect: 1 }));
+        assert.equal(out.ok, false);
+        assert.equal(out.checks.find((check) => check.name === "schema").ok, true);
+        const heartbeat = out.checks.find((check) => check.name === "heartbeat");
+        assert.equal(heartbeat.ok, false);
+        assert.match(heartbeat.detail, /reapply \.rallypoint\/swarm\/schema\.sql/);
+      }
+    } finally {
+      heartbeatReady = true;
+    }
   });
 
   await test("doctor checks realtime and names realtime.sql when it is missing, as a warning", async () => {

@@ -97,6 +97,7 @@ export const createMemory = ({ url, key, secret, fetchImpl = globalThis.fetch } 
     select,
     rpc,
     schemaVersion: () => rpc("swarm_schema_version", {}),
+    heartbeatReady: () => rpc("swarm_heartbeat_ready", {}),
     // {publication: boolean, missing: string[]}: which memory tables the
     // dashboard cannot hear live yet (schema.sql, "Realtime").
     realtimeStatus: () => rpc("swarm_realtime_status", {}),

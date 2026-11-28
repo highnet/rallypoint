@@ -344,6 +344,15 @@ commands.doctor = async () => {
     } catch (error) {
       add("schema", false, `${error.message} (apply .rallypoint/swarm/schema.sql)`);
     }
+    if (schemaOk) {
+      const fix = "reapply .rallypoint/swarm/schema.sql in Supabase";
+      try {
+        const ready = (await memory.heartbeatReady()) === true;
+        add("heartbeat", ready, ready ? "schema ready" : fix);
+      } catch (error) {
+        add("heartbeat", false, `${error.message} (${fix})`);
+      }
+    }
     // Live dashboard updates. Optional: without them the dashboard polls once
     // a minute, so this warns and never fails.
     if (schemaOk) {

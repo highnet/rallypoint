@@ -303,7 +303,7 @@ select
   (select round((percentile_cont(0.5) within group (
        order by extract(epoch from (ended_at - started_at)) / 60.0))::numeric, 1)
      from public.swarm_sessions
-     where role = 'worker' and ended_at is not null) as median_claim_to_close_minutes,
+     where role = 'worker' and status = 'ended' and ended_at is not null) as median_claim_to_close_minutes,
   case when c.sessions = 0 then null
        else round(c.progress::numeric / c.sessions, 2) end as progress_per_session,
   (select count(*) from public.swarm_retros r, last_change l
@@ -463,6 +463,17 @@ begin
   get diagnostics swept = row_count;
   return swept;
 end;
+$$;
+
+-- Leave the original schema version available to older CLIs.
+create or replace function public.swarm_heartbeat_ready()
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(has_function_privilege(to_regprocedure('public.swarm_heartbeat(text,uuid)'), 'EXECUTE'), false)
+     and coalesce(has_function_privilege(to_regprocedure('public.swarm_sweep(text)'), 'EXECUTE'), false)
 $$;
 
 create or replace function public.swarm_writable(p_table text)
@@ -668,6 +679,8 @@ revoke all on function public.swarm_set_secret(text) from public, anon, authenti
 -- once to set the secret over the API instead of the SQL editor.
 grant execute on function public.swarm_set_secret(text) to service_role;
 revoke all on function public.swarm_assert_secret(text) from public, anon, authenticated;
+revoke all on function public.swarm_heartbeat_ready() from public;
+grant execute on function public.swarm_heartbeat_ready() to anon, authenticated;
 revoke all on function public.swarm_heartbeat(text, uuid) from public;
 revoke all on function public.swarm_sweep(text) from public;
 grant execute on function public.swarm_heartbeat(text, uuid) to anon, authenticated;

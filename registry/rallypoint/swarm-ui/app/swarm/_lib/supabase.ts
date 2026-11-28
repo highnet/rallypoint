@@ -12,6 +12,7 @@ import type { SwarmTable, SwarmTables } from "./types";
  */
 
 export const TOKEN_COOKIE = "rp-swarm-token";
+export const SIGNED_OUT_COOKIE = "rp-swarm-signed-out";
 
 export const ENV_URL = "NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL";
 export const ENV_KEY = "NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY";
@@ -32,6 +33,7 @@ export function readSupabaseEnv(): { env: SupabaseEnv | null; missing: string[] 
 
 export async function readSessionToken(): Promise<string | null> {
   const jar = await cookies();
+  if (jar.get(SIGNED_OUT_COOKIE)?.value) return null;
   const value = jar.get(TOKEN_COOKIE)?.value;
   return value ? value : null;
 }

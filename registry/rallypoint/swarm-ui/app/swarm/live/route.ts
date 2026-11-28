@@ -1,4 +1,5 @@
-import { RealtimeClient } from "@supabase/realtime-js";
+import { RealtimeClient, type RealtimeClientOptions } from "@supabase/realtime-js";
+import WebSocket from "ws";
 
 import { LIVE_TABLES } from "../_lib/live";
 import { ensureReaderSession, RENEW_BEFORE_MS } from "../_lib/session";
@@ -24,7 +25,11 @@ export async function GET(request: Request) {
   const settings = await selectRows("swarm_settings", { select: "key", limit: 1 });
   if (!settings.ok || !settings.data.length) return new Response(null, { status: 403 });
 
-  const client = new RealtimeClient(`${env.url}/realtime/v1`, { params: { apikey: env.key } });
+  const client = new RealtimeClient(`${env.url}/realtime/v1`, {
+    params: { apikey: env.key },
+    // ws implements the event interface Realtime uses, with Node-specific event types.
+    transport: globalThis.WebSocket ?? (WebSocket as unknown as RealtimeClientOptions["transport"]),
+  });
   let close = () => {};
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {

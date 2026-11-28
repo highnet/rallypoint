@@ -144,6 +144,7 @@ export function LiveRefresh({
         if (disposed) return;
         errors = 0;
         setStatus("live");
+        // Postgres Changes cannot replay updates missed during stream rollover.
         if (wasDown) changed();
         wasDown = false;
       });

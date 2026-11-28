@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 
 import { swarmConfig } from "../swarm.config";
-import { refreshSession, revokeSession, TOKEN_COOKIE, type AuthSession } from "./supabase";
+import { refreshSession, revokeSession, SIGNED_OUT_COOKIE, TOKEN_COOKIE, type AuthSession } from "./supabase";
 
 export const REFRESH_COOKIE = "rp-swarm-refresh";
 export const EMAIL_COOKIE = "rp-swarm-email";
@@ -44,9 +44,10 @@ async function writeSession(session: AuthSession, until: number) {
 
 export async function startReaderSession(session: AuthSession, email?: string) {
   await writeSession(session, Date.now() + sessionMaxAge() * 1000);
+  const jar = await cookies();
+  jar.set(SIGNED_OUT_COOKIE, "", { ...cookieOptions(), maxAge: 0 });
   const remembered = session.email ?? email;
   if (remembered) {
-    const jar = await cookies();
     jar.set(EMAIL_COOKIE, remembered, { ...cookieOptions(), maxAge: sessionMaxAge() });
   }
 }
@@ -58,7 +59,7 @@ async function clearSession() {
 
 export async function hasRefreshSession() {
   const jar = await cookies();
-  return Boolean(jar.get(REFRESH_COOKIE)?.value);
+  return !jar.get(SIGNED_OUT_COOKIE)?.value && Boolean(jar.get(REFRESH_COOKIE)?.value);
 }
 
 type SessionResult =
@@ -79,6 +80,7 @@ function exchange(refreshToken: string) {
 /** Call only from a route handler or server action that can write cookies. */
 export async function ensureReaderSession(force = false): Promise<SessionResult> {
   const jar = await cookies();
+  if (jar.get(SIGNED_OUT_COOKIE)?.value) return { status: "expired" };
   const token = jar.get(TOKEN_COOKIE)?.value ?? null;
   const refresh = jar.get(REFRESH_COOKIE)?.value;
   const until = Number(jar.get(UNTIL_COOKIE)?.value ?? 0);
@@ -112,6 +114,9 @@ export async function endReaderSession() {
     if (session.status === "ok") await revokeSession(session.token);
   } finally {
     await clearSession();
+    // A renewal response in another tab can arrive after sign-out. It cannot
+    // remove this marker or restore access to the signed-out session.
+    const jar = await cookies();
+    jar.set(SIGNED_OUT_COOKIE, "1", { ...cookieOptions(), maxAge: sessionMaxAge() });
   }
 }
-

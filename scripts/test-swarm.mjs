@@ -556,8 +556,8 @@ if (process.features.typescript) {
   });
 
   await test("reader sessions persist, rotate in one exchange, clear on refusal and revoke on sign-out", async () => {
-    const { startReaderSession, ensureReaderSession, endReaderSession, EMAIL_COOKIE, REFRESH_COOKIE } = await ui("_lib/session.ts");
-    const { TOKEN_COOKIE } = await ui("_lib/supabase.ts");
+    const { startReaderSession, ensureReaderSession, endReaderSession, hasRefreshSession, EMAIL_COOKIE, REFRESH_COOKIE } = await ui("_lib/session.ts");
+    const { readSessionToken, SIGNED_OUT_COOKIE, TOKEN_COOKIE } = await ui("_lib/supabase.ts");
     const originalFetch = globalThis.fetch;
     const previousEnv = { ...process.env };
     const jar = new Map();
@@ -607,10 +607,21 @@ if (process.features.typescript) {
 
       const current = jwt(3600);
       await startReaderSession({ token: current, refreshToken: "new" });
+      const pendingResponse = [...jar].filter(([name]) => name !== EMAIL_COOKIE);
       await endReaderSession();
       assert.match(calls.at(-1).url, /\/logout\?scope=local/);
       assert.equal(calls.at(-1).request.headers.Authorization, `Bearer ${current}`);
-      assert.deepEqual([...jar.keys()], [EMAIL_COOKIE]);
+      assert.deepEqual([...jar.keys()], [EMAIL_COOKIE, SIGNED_OUT_COOKIE]);
+
+      // Apply a renewal response whose headers reached the browser after logout.
+      for (const [name, value] of pendingResponse) jar.set(name, value);
+      assert.equal(await readSessionToken(), null);
+      assert.equal(await hasRefreshSession(), false);
+      assert.equal((await ensureReaderSession()).status, "expired");
+      await startReaderSession({ token: current, refreshToken: "signed-in-again" });
+      assert.equal(await readSessionToken(), current);
+      assert.equal(await hasRefreshSession(), true);
+      assert.equal(jar.has(SIGNED_OUT_COOKIE), false);
     } finally {
       globalThis.fetch = originalFetch;
       delete globalThis.sessionCookies;

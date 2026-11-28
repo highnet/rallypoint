@@ -21,6 +21,7 @@ const lib = (name) => import(pathToFileURL(resolve(root, "registry/rallypoint/sw
 
 const { computeQueues, pickRole, referencedIssues } = await lib("roles.mjs");
 const { parseScore, compareScores, referee, validateMeasure } = await lib("referee.mjs");
+const { createMemory } = await lib("memory.mjs");
 const { parseSwarmConfig, allTargets } = await lib("config.mjs");
 const { renderUiConfig, uiConfigFrom } = await lib("ui-config.mjs");
 const { dispatchCodexCloud } = await lib("codex-cloud.mjs");
@@ -40,6 +41,31 @@ const test = async (name, fn) => {
 // ---------------------------------------------------------------------------
 // pure modules
 // ---------------------------------------------------------------------------
+
+const publishableKey = "sb_publishable_test";
+const adminKey = "sb_secret_test";
+const fakeJwt = (role) => `${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url")}.${Buffer.from(JSON.stringify({ role })).toString("base64url")}.test`;
+const legacyAnonKey = fakeJwt("anon");
+const legacyAdminKey = fakeJwt("service_role");
+const userToken = fakeJwt("authenticated");
+
+await test("memory uses apikey for opaque keys and bearer auth for legacy JWTs", async () => {
+  for (const key of [publishableKey, adminKey, legacyAnonKey, legacyAdminKey]) {
+    const calls = [];
+    const fetchImpl = async (_url, init) => {
+      calls.push(init.headers);
+      return Response.json([]);
+    };
+    const memory = createMemory({ url: "https://local.test", key, fetchImpl });
+    await memory.select("swarm_settings");
+    await memory.schemaVersion();
+    assert.equal(calls.length, 2);
+    for (const headers of calls) {
+      assert.equal(headers.apikey, key);
+      assert.equal(headers.Authorization, key.startsWith("sb_") ? undefined : `Bearer ${key}`);
+    }
+  }
+});
 
 const cloudUrl = "https://chatgpt.com/codex/tasks/task_i_test";
 
@@ -431,6 +457,13 @@ if (process.features.typescript) {
   register(
     `data:text/javascript,${encodeURIComponent(`
       export async function resolve(specifier, context, next) {
+        if (specifier === "next/headers" && context.parentURL?.includes("/swarm/_lib/")) {
+          const stub = 'export const cookies = async () => globalThis.sessionCookies ?? ({ get: (name) => ({ value: name === "rp-swarm-token" ? process.env.RP_TEST_SUPABASE_TOKEN : undefined }) });';
+          return { url: "data:text/javascript," + encodeURIComponent(stub), shortCircuit: true };
+        }
+        if (specifier === "../swarm.config" && context.parentURL?.endsWith("/_lib/session.ts")) {
+          return { url: "data:text/javascript,export const swarmConfig = { sessionMaxAgeSeconds: 86400 };", shortCircuit: true };
+        }
         try {
           return await next(specifier, context);
         } catch (error) {
@@ -441,9 +474,57 @@ if (process.features.typescript) {
     `)}`,
   );
   const ui = (name) => import(pathToFileURL(resolve(root, "registry/rallypoint/swarm-ui/app/swarm", name)).href);
-  const { toSwarmInput, OTHER_SECTOR } = await ui("_lib/fleet-graph.ts");
+  const { toSwarmInput, OTHER_SECTOR, LIVE_WINDOW_MS, isLiveSession } = await ui("_lib/fleet-graph.ts");
   const { buildSwarmGraph } = await ui("_graph/model.ts");
   const { planReplay } = await ui("_graph/replay.ts");
+
+  await test("dashboard keeps privileged keys out and sends only JWTs as bearer tokens", async () => {
+    const { ENV_URL, ENV_KEY, readSupabaseEnv, selectRows, countRows, revokeSession, passwordSignIn, sendMagicLink } = await ui("_lib/supabase.ts");
+    const tokenEnv = "RP_TEST_SUPABASE_TOKEN";
+    const oldEnv = new Map([ENV_URL, ENV_KEY, tokenEnv].map((name) => [name, process.env[name]]));
+    const originalFetch = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, headers: new Headers(init.headers) });
+      return init.method === "HEAD"
+        ? new Response(null, { headers: { "content-range": "0-0/1" } })
+        : Response.json(url.includes("/token?") ? { access_token: userToken, refresh_token: "refresh-token" } : []);
+    };
+    try {
+      process.env[ENV_URL] = "https://local.test";
+      for (const key of [adminKey, legacyAdminKey]) {
+        process.env[ENV_KEY] = key;
+        assert.deepEqual(readSupabaseEnv(), { env: null, missing: [ENV_KEY] });
+        assert.equal((await selectRows("swarm_settings")).ok, false);
+        assert.equal((await passwordSignIn("swarm@example.test", "example")).ok, false);
+      }
+      assert.equal(calls.length, 0);
+      process.env[ENV_KEY] = publishableKey;
+      process.env[tokenEnv] = publishableKey;
+      assert.equal((await selectRows("swarm_settings")).ok, true);
+      assert.equal(calls.at(-1).headers.get("apikey"), publishableKey);
+      assert.equal(calls.at(-1).headers.get("authorization"), null);
+      assert.equal(calls.length, 1);
+      process.env[tokenEnv] = userToken;
+      assert.deepEqual(await countRows("swarm_settings"), { ok: true, data: 1 });
+      assert.equal(calls.at(-1).headers.get("authorization"), `Bearer ${userToken}`);
+      await revokeSession(userToken);
+      assert.equal(calls.at(-1).headers.get("authorization"), `Bearer ${userToken}`);
+      assert.equal((await passwordSignIn("swarm@example.test", "example")).ok, true);
+      assert.equal(calls.at(-1).headers.get("authorization"), null);
+      assert.equal((await sendMagicLink("swarm@example.test", "https://local.test", "challenge")).ok, true);
+      assert.equal(calls.at(-1).headers.get("authorization"), null);
+      process.env[ENV_KEY] = legacyAnonKey;
+      assert.equal((await selectRows("swarm_settings", { anon: true })).ok, true);
+      assert.equal(calls.at(-1).headers.get("authorization"), `Bearer ${legacyAnonKey}`);
+    } finally {
+      globalThis.fetch = originalFetch;
+      for (const [name, value] of oldEnv) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
 
   const NOW = Date.parse("2026-11-26T12:00:00Z");
   const ago = (hours) => new Date(NOW - hours * 3_600_000).toISOString();
@@ -458,6 +539,19 @@ if (process.features.typescript) {
   });
   const labels = (...names) => names.map((name) => ({ name, color: "ededed" }));
   const empty = { sessions: [], progress: [], results: [], versions: [], buried: [], protocolChanges: [] };
+
+  await test("fleet, metrics and sweep share the strict heartbeat boundary", async () => {
+    const sql = await readFile(resolve(root, "registry/rallypoint/swarm/schema.sql"), "utf8");
+    const cliSource = await readFile(resolve(root, "registry/rallypoint/swarm/swarm.mjs"), "utf8");
+    assert.equal(Number(/SESSION_LIVE_MS = (\d+) \* 60_000/.exec(cliSource)?.[1]) * 60_000, LIVE_WINDOW_MS);
+    const windows = [...sql.matchAll(/last_seen_at [><=]+ now\(\) - interval '(\d+) minutes'/g)];
+    assert.equal(windows.length, 3);
+    for (const [, minutes] of windows) assert.equal(Number(minutes) * 60_000, LIVE_WINDOW_MS);
+    const working = (offset) => ({ status: "working", last_seen_at: new Date(NOW - offset).toISOString() });
+    assert.equal(isLiveSession(working(LIVE_WINDOW_MS - 1), NOW), true);
+    assert.equal(isLiveSession(working(LIVE_WINDOW_MS), NOW), false);
+    assert.equal(isLiveSession({ ...working(0), status: "ended" }, NOW), false);
+  });
 
   await test("fleet graph: GitHub labels stage the work, sessions place the agents", () => {
     const input = toSwarmInput({
@@ -528,12 +622,146 @@ if (process.features.typescript) {
       integrationBranch: "main",
       targets: [target("main")],
       github: null,
-      sessions: [session("s1", { agent: "ada", role: "worker", issue: 9, status: "working", last_seen_at: ago(0.5), ended_at: null })],
+      sessions: [session("s1", { agent: "ada", role: "worker", issue: 9, status: "working", last_seen_at: ago(0.05), ended_at: null })],
       versions: [{ id: 1, target: "main", version: "v2", pr: 3, created_at: ago(1) }],
     });
     assert.deepEqual(memoryOnly.workItems.map((w) => [w.id, w.stage, w.sector]), [["issue-9", "claimed", "main"]], "the one target takes untargeted work");
     assert.deepEqual(memoryOnly.sectors[0].count, { value: 1, unit: "shipped", recent: 1, recentUnit: "today" });
     assert.ok(memoryOnly.events.some((e) => e.id === "version:1"));
+  });
+
+  await test("reader sessions persist, rotate in one exchange, clear on refusal and revoke on sign-out", async () => {
+    const { startReaderSession, ensureReaderSession, endReaderSession, hasRefreshSession, EMAIL_COOKIE, REFRESH_COOKIE } = await ui("_lib/session.ts");
+    const { readSessionToken, SIGNED_OUT_COOKIE, TOKEN_COOKIE } = await ui("_lib/supabase.ts");
+    const originalFetch = globalThis.fetch;
+    const previousEnv = { ...process.env };
+    const jar = new Map();
+    const writes = [];
+    globalThis.sessionCookies = {
+      get: (name) => jar.has(name) ? { value: jar.get(name) } : undefined,
+      set: (name, value, options) => {
+        writes.push({ name, options });
+        if (options.maxAge === 0) jar.delete(name);
+        else jar.set(name, value);
+      },
+    };
+    const jwt = (seconds) => `test.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds })).toString("base64url")}.test`;
+    const calls = [];
+    try {
+      process.env.NODE_ENV = "production";
+      process.env.NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL = "https://auth.test";
+      process.env.NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY = "publishable";
+      globalThis.fetch = async (url, request) => {
+        calls.push({ url: String(url), request });
+        if (String(url).includes("/logout")) return new Response(null, { status: 204 });
+        assert.match(String(url), /grant_type=refresh_token/);
+        const { refresh_token: refresh } = JSON.parse(request.body);
+        return refresh === "revoked"
+          ? Response.json({ message: "refresh refused" }, { status: 400 })
+          : Response.json({ access_token: jwt(3600), refresh_token: "rotated" });
+      };
+      await startReaderSession({ token: jwt(70), refreshToken: "initial" }, "reader@example.org");
+      for (const name of [TOKEN_COOKIE, REFRESH_COOKIE]) {
+        const { options } = writes.find((write) => write.name === name);
+        assert.deepEqual(options, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 86400 });
+      }
+      assert.equal(jar.get(EMAIL_COOKIE), "reader@example.org");
+      assert.equal((await ensureReaderSession()).status, "ok");
+      assert.equal(calls.length, 0);
+      jar.set(TOKEN_COOKIE, jwt(59));
+      const renewed = await Promise.all([ensureReaderSession(), ensureReaderSession()]);
+      assert.equal(calls.length, 1);
+      assert.equal(renewed[0].status, "ok");
+      assert.deepEqual(renewed[0], renewed[1]);
+      assert.equal(jar.get(REFRESH_COOKIE), "rotated");
+      jar.set(TOKEN_COOKIE, jwt(-1));
+      jar.set(REFRESH_COOKIE, "revoked");
+      assert.equal((await ensureReaderSession()).status, "expired");
+      assert.equal(jar.has(TOKEN_COOKIE), false);
+      assert.equal(jar.has(REFRESH_COOKIE), false);
+
+      const current = jwt(3600);
+      await startReaderSession({ token: current, refreshToken: "new" });
+      const pendingResponse = [...jar].filter(([name]) => name !== EMAIL_COOKIE);
+      await endReaderSession();
+      assert.match(calls.at(-1).url, /\/logout\?scope=local/);
+      assert.equal(calls.at(-1).request.headers.Authorization, `Bearer ${current}`);
+      assert.deepEqual([...jar.keys()], [EMAIL_COOKIE, SIGNED_OUT_COOKIE]);
+
+      // Apply a renewal response whose headers reached the browser after logout.
+      for (const [name, value] of pendingResponse) jar.set(name, value);
+      assert.equal(await readSessionToken(), null);
+      assert.equal(await hasRefreshSession(), false);
+      assert.equal((await ensureReaderSession()).status, "expired");
+      await startReaderSession({ token: current, refreshToken: "signed-in-again" });
+      assert.equal(await readSessionToken(), current);
+      assert.equal(await hasRefreshSession(), true);
+      assert.equal(jar.has(SIGNED_OUT_COOKIE), false);
+    } finally {
+      globalThis.fetch = originalFetch;
+      delete globalThis.sessionCookies;
+      for (const key of ["NODE_ENV", "NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL", "NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY"]) {
+        if (previousEnv[key] === undefined) delete process.env[key];
+        else process.env[key] = previousEnv[key];
+      }
+    }
+  });
+
+  await test("fleet progress, sector classification, and quiet past effort", async () => {
+    const { deliveryOf } = await ui("_lib/github.ts");
+    const selected = [
+      gh(1, { labels: labels("target:api", "status:claimed") }),
+      gh(2, { state: "closed", stateReason: "completed" }),
+      gh(3, { state: "closed", stateReason: "not_planned" }),
+      gh(4, {}),
+      gh(5, {}),
+      gh(6, {}),
+      gh(7, { isPullRequest: true, closes: [4], labels: labels("review:approved") }),
+      gh(8, { isPullRequest: true, closes: [5, 6] }),
+      gh(9, { isPullRequest: true, closes: [2], state: "closed", mergedAt: ago(1) }),
+      gh(10, { isPullRequest: true, labels: labels("documentation") }),
+      gh(11, { isPullRequest: true, closes: [1] }),
+      gh(12, { isPullRequest: true }),
+      gh(13, { isPullRequest: true }),
+      gh(14, { labels: labels("status:claimed") }),
+    ];
+
+    assert.deepEqual(deliveryOf(selected), {
+      total: 6, merged: 1, approved: 1, inReview: 3, inBranch: 1, open: 0,
+    });
+    const input = toSwarmInput({
+      ...empty, now: NOW, integrationBranch: "main",
+      targets: [target("api")],
+      fleetSectors: [
+        { id: "site", match: { paths: ["app/swarm/**"] } },
+        { id: "protocol", match: { labels: ["documentation"] } },
+      ],
+      changedPaths: new Map([[8, ["app/swarm/fleet/page.tsx"]], [10, ["app/swarm/page.tsx"]], [11, ["app/swarm/page.tsx"]]]),
+      sessions: [
+        session("past", { agent: "past", target: "api", issue: 1 }),
+        session("live", { agent: "live", target: "api", status: "working", last_seen_at: ago(0.01), ended_at: null }),
+      ],
+      github: selected,
+      versions: [{ id: 1, target: "api", version: "v2", score: 1680, created_at: ago(1) }],
+    });
+    const work = new Map(input.workItems.map((item) => [item.id, item]));
+    assert.equal(work.get("issue-5").sector, "site");
+    assert.equal(work.get("pr-10").sector, "protocol");
+    assert.equal(work.get("issue-1").sector, "api");
+    assert.equal(work.get("pr-12").sector, OTHER_SECTOR);
+    assert.equal(input.sectors[0].score, 1680);
+    assert.equal(input.sectors[0].version, "v2");
+
+    const graph = buildSwarmGraph(input, { hideIdleAgents: true, groupPullRequests: true });
+    assert.deepEqual(graph.nodes.filter((node) => node.kind === "agent").map((node) => node.agent.id), ["live"]);
+    assert.equal(graph.nodes.find((node) => node.id === "sector:api").pastAgents, 1);
+    const shared = graph.nodes.filter((node) => node.workItem?.pr === 8);
+    assert.equal(shared.length, 1);
+    assert.equal(shared[0].label, "#8", "one PR closing two issues still links to that PR");
+    assert.equal(graph.totals.pullRequests, 6);
+    const grouped = graph.nodes.find((node) => node.workItem?.groupedPullRequests);
+    assert.ok(grouped, "same-sector pull requests with the same stage share a marker");
+    assert.ok(graph.flows.some((flow) => flow.path.includes(grouped.id)), "replay routes events through the grouped marker");
   });
 
   const { ANIMALS, animalOf, assignAnimals, preferredAnimalIndex } = await ui("_lib/animals.ts");
@@ -808,11 +1036,32 @@ if (process.env.RALLYPOINT_SWARM_TEST_DATABASE_URL) {
     }
     psql("-f", realtimePath, "-f", schemaPath, "-f", realtimePath);
     assert.deepEqual(status(), { publication: true, missing: [] });
+    const lifecycle = psql("-c", `begin;
+      select public.swarm_set_secret('test-secret-for-heartbeat');
+      set local role anon;
+      select public.swarm_heartbeat_ready();
+      reset role;
+      insert into public.swarm_sessions (agent, role, status, started_at, last_seen_at, ended_at)
+        values ('heartbeat-fresh', 'worker', 'working', now() - interval '9 minutes', now() - interval '9 minutes', null),
+               ('heartbeat-boundary', 'worker', 'working', now() - interval '20 minutes', now() - interval '10 minutes', null),
+               ('heartbeat-expired', 'worker', 'working', now() - interval '50 minutes', now() - interval '30 minutes', null),
+               ('worker-ended', 'worker', 'ended', now() - interval '90 minutes', now() - interval '30 minutes', now() - interval '30 minutes');
+      select string_agg(agent, ',' order by agent) from public.swarm_fleet;
+      select sessions_working, median_claim_to_close_minutes from public.swarm_metrics;
+      select public.swarm_sweep('test-secret-for-heartbeat');
+      select public.swarm_sweep('test-secret-for-heartbeat');
+      select count(*) from public.swarm_sessions where status = 'abandoned' and ended_at = last_seen_at;
+      select median_claim_to_close_minutes from public.swarm_metrics;
+      select public.swarm_heartbeat('test-secret-for-heartbeat', id) from public.swarm_sessions where agent = 'heartbeat-boundary';
+      select public.swarm_heartbeat('test-secret-for-heartbeat', id) from public.swarm_sessions where agent = 'heartbeat-fresh';
+      rollback;`);
+    assert.deepEqual(lifecycle.trim().split(/\r?\n/), ["t", "heartbeat-fresh", "1|60.0", "2", "0", "2", "60.0", "f", "t"]);
   });
 }
 
 // What swarm_realtime_status() answers; null = the function is missing.
 let realtimeStatus = { publication: true, missing: [] };
+let heartbeatReady = true;
 let nextId = 1;
 const reads = [];
 const secretsSet = [];
@@ -826,16 +1075,26 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(JSON.stringify(data));
   };
-  if (req.headers.apikey === "service-key" && url.pathname === "/rest/v1/rpc/swarm_set_secret") {
+  const key = req.headers.apikey;
+  if ([publishableKey, adminKey, legacyAnonKey, legacyAdminKey].includes(key)) {
+    const expected = key.startsWith("sb_") ? undefined : `Bearer ${key}`;
+    if (req.headers.authorization !== expected) return send(401, { message: "wrong authorization header" });
+  }
+  if (["service-key", adminKey, legacyAdminKey].includes(key) && url.pathname === "/rest/v1/rpc/swarm_set_secret") {
     if (String(body.p_secret ?? "").length < 16) return send(400, { message: "the swarm secret must be at least 16 characters" });
     secretsSet.push(body.p_secret);
     return send(200, null);
   }
-  if (req.headers.apikey !== "anon-key") return send(401, { message: "no apikey" });
+  if (!["anon-key", publishableKey, legacyAnonKey].includes(key)) return send(401, { message: "no apikey" });
   const path = url.pathname.replace("/rest/v1/", "");
   if (path.startsWith("rpc/")) {
     const fn = path.slice(4);
     if (fn === "swarm_schema_version") return send(200, 1);
+    if (fn === "swarm_heartbeat_ready") {
+      return heartbeatReady === null
+        ? send(404, { code: "PGRST202", message: "Could not find the function public.swarm_heartbeat_ready" })
+        : send(200, heartbeatReady);
+    }
     if (fn === "swarm_realtime_status") {
       return realtimeStatus === null ? send(404, { code: "PGRST202", message: "Could not find the function public.swarm_realtime_status" }) : send(200, realtimeStatus);
     }
@@ -844,8 +1103,19 @@ const server = createServer(async (req, res) => {
     if (fn === "swarm_write") {
       const row = { id: body.p_table === "swarm_sessions" ? `00000000-0000-4000-8000-${String(nextId).padStart(12, "0")}` : nextId, created_at: new Date().toISOString(), started_at: new Date().toISOString(), ...body.p_row };
       nextId += 1;
+      if (body.p_table === "swarm_sessions") Object.assign(row, { status: "working", last_seen_at: row.started_at });
       db[body.p_table].push(row);
       return send(200, row);
+    }
+    if (fn === "swarm_heartbeat") {
+      const row = db.swarm_sessions.find((row) => row.id === body.p_session && row.status === "working");
+      if (row) row.last_seen_at = new Date().toISOString();
+      return send(200, Boolean(row));
+    }
+    if (fn === "swarm_sweep") {
+      const stale = db.swarm_sessions.filter((row) => row.status === "working" && Date.parse(row.last_seen_at) <= Date.now() - 600_000);
+      for (const row of stale) Object.assign(row, { status: "abandoned", ended_at: row.last_seen_at });
+      return send(200, stale.length);
     }
     if (fn === "swarm_update") {
       const row = db[body.p_table].find((r) => String(r.id) === body.p_id);
@@ -1122,6 +1392,22 @@ process.stdin.on("end", () => {
     assert.equal(out.ok, true, JSON.stringify(out.checks.filter((c) => !c.ok)));
   });
 
+  await test("doctor requires the heartbeat upgrade even when the original schema check passes", async () => {
+    try {
+      for (const value of [null, false]) {
+        heartbeatReady = value;
+        const out = JSON.parse(await rp(["swarm", "doctor", "--json"], { expect: 1 }));
+        assert.equal(out.ok, false);
+        assert.equal(out.checks.find((check) => check.name === "schema").ok, true);
+        const heartbeat = out.checks.find((check) => check.name === "heartbeat");
+        assert.equal(heartbeat.ok, false);
+        assert.match(heartbeat.detail, /reapply \.rallypoint\/swarm\/schema\.sql/);
+      }
+    } finally {
+      heartbeatReady = true;
+    }
+  });
+
   await test("doctor checks realtime and names realtime.sql when it is missing, as a warning", async () => {
     const realtimeCheck = async () => {
       const out = JSON.parse(await rp(["swarm", "doctor", "--json"]));
@@ -1164,6 +1450,7 @@ process.stdin.on("end", () => {
 
   await test("a session: prepare → next → log → say → referee → bury → ship → retro", async () => {
     assert.match(await rp(["swarm", "prepare"]), /session/);
+    assert.equal(JSON.parse(await rp(["swarm", "prepare", "--json"])).reused, true);
     const next = JSON.parse(await rp(["swarm", "next", "--json"]));
     assert.equal(next.role, "merger");
     assert.equal(next.ref, 21);
@@ -1247,6 +1534,7 @@ process.stdin.on("end", () => {
     assert.equal(pr.item.number, 21);
     assert.match(await rp([...args, "--role", "worker", "--issue", "21"], { expect: 2 }), /not an open issue/);
     assert.match(await rp([...args, "--role", "reviewer", "--issue", "5"], { expect: 2 }), /requires exactly --pr/);
+    assert.match(await rp([...args, "--role", "planner"], { expect: 2 }), /no eligible work for planner/);
     const role = resolve(fixture, ".rallypoint/roles/reviewer.md");
     const contents = await readFile(role, "utf8");
     try {
@@ -1254,6 +1542,117 @@ process.stdin.on("end", () => {
       assert.match(await rp([...args, "--role", "reviewer", "--pr", "21"], { expect: 2 }), /reviewer.md/);
     } finally {
       await writeFile(role, contents);
+    }
+  });
+
+  // A conductor dispatches each session for a role it already chose, and the
+  // session skips `swarm next`. `prepare --role` must then write the same
+  // session fields `next` writes, or the fleet and roles views stay empty.
+  await test("a dispatched session records its role, target, issue and PR", async () => {
+    const before = db.swarm_sessions.length;
+    for (const bad of [
+      ["--role", "captain"],
+      ["--role"],
+      ["--role", "reviewer", "--target", "nope"],
+      ["--role", "worker", "--issue", "abc"],
+      ["--role", "reviewer", "--pr", "0"],
+    ]) {
+      await rp(["swarm", "prepare", "--agent", "reviewer-7", ...bad], { expect: 2 });
+    }
+    assert.equal(db.swarm_sessions.length, before, "a refused assignment opens no session");
+
+    const opened = JSON.parse(await rp(["swarm", "prepare", "--agent", "reviewer-7", "--role", "reviewer", "--target", "api", "--pr", "21", "--json"]));
+    const row = db.swarm_sessions.at(-1);
+    assert.equal(db.swarm_sessions.length, before + 1);
+    assert.deepEqual(
+      { agent: row.agent, role: row.role, target: row.target, pr: row.pr, issue: row.issue ?? null },
+      { agent: "reviewer-7", role: "reviewer", target: "api", pr: 21, issue: null },
+    );
+    assert.deepEqual(opened.read, [".rallypoint/roles/reviewer.md"], "prepare names the files to read, as next does");
+    assert.match(await rp(["swarm", "prepare", "--role", "reviewer", "--pr", "21"]), /ROLE reviewer\nTARGET PR #21\nREAD \.rallypoint\/roles\/reviewer\.md/);
+
+    // Already open: the assignment lands on the same session, not a new one.
+    const reused = JSON.parse(await rp(["swarm", "prepare", "--agent", "reviewer-7", "--role", "planner", "--json"]));
+    assert.equal(reused.reused, true);
+    assert.equal(db.swarm_sessions.length, before + 1);
+    assert.equal(row.role, "planner");
+    assert.deepEqual(reused.read, [".rallypoint/swarm/skills/swarm-strategist.md", ".rallypoint/roles/planner.md"]);
+
+    await rp(["swarm", "assign", "--role", "worker", "--issue", "5"]);
+    assert.deepEqual([row.role, row.issue, row.pr, row.target], ["worker", 5, 21, "api"], "assign patches only the fields it is given");
+    await rp(["swarm", "assign"], { expect: 2 });
+
+    // The loop's scripts report through lib/swarm-session.mjs. It spawns the
+    // runtime synchronously, so drive it from a child process: a sync spawn
+    // here would block the fake memory server.
+    const { swarmAssignArgs } = await import(pathToFileURL(resolve(fixture, ".rallypoint/scripts/lib/swarm-session.mjs")).href);
+    assert.deepEqual(swarmAssignArgs({ issue: 9 }), ["assign", "--issue", "9", "--if-open", "--json"]);
+    assert.deepEqual(swarmAssignArgs({ role: "reviewer", pr: "21" }), ["assign", "--role", "reviewer", "--pr", "21", "--if-open", "--json"]);
+    assert.equal(swarmAssignArgs({ role: null, pr: null }), null);
+    const note = (work, extraEnv = {}) =>
+      new Promise((done, fail) => {
+        const code = `import(${JSON.stringify(pathToFileURL(resolve(fixture, ".rallypoint/scripts/lib/swarm-session.mjs")).href)}).then((m) => console.log(m.noteSwarmWork({ work: ${JSON.stringify(work)} })))`;
+        const childEnv = Object.fromEntries(Object.entries({ ...env, ...extraEnv }).filter(([, v]) => v !== undefined));
+        const child = spawn(process.execPath, ["--input-type=module", "-e", code], { cwd: tmpdir(), env: childEnv });
+        let output = "";
+        child.stdout.on("data", (d) => (output += d));
+        child.stderr.on("data", (d) => (output += d));
+        child.on("close", (status) => (status === 0 ? done(output) : fail(new Error(output))));
+      });
+    assert.match(await note({ issue: 6 }), /recorded/, "run from anywhere, it finds its own checkout");
+    assert.equal(row.issue, 6, "claim.mjs's issue reaches the session");
+    assert.match(await note({ role: "reviewer", pr: 22 }), /recorded/);
+    assert.deepEqual([row.role, row.pr], ["reviewer", 22], "a verdict or lease's pull request reaches the session");
+    assert.match(await note({ pr: 23 }, { RALLYPOINT_SWARM_SECRET: undefined }), /Swarm: could not record[^\n]*GitHub side is unaffected\.\s+failed/, "a failed write is one line, never a throw");
+    assert.equal(row.pr, 22);
+
+    for (const script of ["claim.mjs", "review.mjs", "lease.mjs"]) {
+      const source = await readFile(resolve(fixture, ".rallypoint/scripts", script), "utf8");
+      assert.match(source, /noteSwarmWork\(\{ work: \{/, `${script} tells the open session what it took`);
+      if (script === "lease.mjs") {
+        assert.match(source, /code === 0 && !argv\.includes\("--dry-run"\)/, "a dry-run lease does not update the session assignment");
+      }
+    }
+
+    await rp(["swarm", "retro", "--well", "named my job", "--friction", "none", "--suggest", "none"]);
+    assert.equal(row.status, "ended");
+    assert.match(await note({ issue: 7 }), /skipped/, "with no session open the hook is a silent no-op");
+    assert.deepEqual(JSON.parse(await rp(["swarm", "assign", "--pr", "1", "--if-open", "--json"])), { assigned: false, reason: "no open session" });
+    await rp(["swarm", "assign", "--pr", "1"], { expect: 2 });
+  });
+
+  await test("heartbeat watch ends with a killed owner and sweep closes the expired session", async () => {
+    const row = { id: "00000000-0000-4000-8000-000000000087", status: "working", last_seen_at: new Date(0).toISOString() };
+    db.swarm_sessions.push(row);
+    const owner = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"]);
+    let watcher;
+    try {
+      const ownerExited = new Promise((resolve) => owner.once("exit", resolve));
+      watcher = spawn(process.execPath, [resolve(fixture, ".rallypoint/swarm/swarm.mjs"), "heartbeat", "--watch-pid", String(owner.pid)], {
+        cwd: fixture, env: { ...env, RALLYPOINT_SWARM_SESSION: row.id },
+      });
+      const watcherExited = new Promise((resolve) => watcher.once("exit", resolve));
+      const deadline = Date.now() + 5000;
+      while (Date.parse(row.last_seen_at) === 0 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.ok(Date.parse(row.last_seen_at) > 0);
+      owner.kill("SIGKILL");
+      await ownerExited;
+      const timeout = setTimeout(() => watcher.kill("SIGKILL"), 4000);
+      try {
+        assert.equal(await watcherExited, 0);
+      } finally {
+        clearTimeout(timeout);
+      }
+      row.last_seen_at = new Date(Date.now() - 600_001).toISOString();
+      assert.deepEqual(JSON.parse(await rp(["swarm", "sweep", "--json"])), { swept: 1 });
+      assert.equal(row.status, "abandoned");
+      assert.equal(row.ended_at, row.last_seen_at);
+      await rp(["swarm", "heartbeat"], { expect: 4, extraEnv: { RALLYPOINT_SWARM_SESSION: row.id } });
+    } finally {
+      watcher?.kill();
+      owner.kill();
     }
   });
 
@@ -1341,6 +1740,29 @@ process.stdin.on("end", () => {
     const withoutEnv = { RALLYPOINT_SUPABASE_URL: undefined, RALLYPOINT_SUPABASE_KEY: undefined, RALLYPOINT_SWARM_SECRET: undefined };
     const doctor = await rp(["swarm", "doctor", "--json"], { extraEnv: withoutEnv, expect: null });
     assert.match(doctor, /set \(agents only\)/);
+
+    for (const elevatedKey of [adminKey, legacyAdminKey]) {
+      const rejected = await rp(["swarm", "connect", "--url", memoryUrl, "--key", elevatedKey], { expect: 1 });
+      assert.match(rejected, /use a publishable key or legacy anon key/);
+      assert.ok(!rejected.includes(elevatedKey));
+    }
+    assert.deepEqual(secretsSet, [SECRET]);
+    assert.equal(await readFile(resolve(fixture, "swarm-ui/.env.local"), "utf8"), uiEnv);
+
+    for (const [key, serviceKey] of [[publishableKey, adminKey], [legacyAnonKey, legacyAdminKey]]) {
+      const result = await rp(["swarm", "connect", "--url", memoryUrl, "--key", key], {
+        extraEnv: { RALLYPOINT_SUPABASE_SERVICE_KEY: serviceKey },
+        input: `${SECRET}\n`,
+      });
+      assert.ok(!result.includes(serviceKey));
+      const savedAgent = await readFile(resolve(fixture, ".rallypoint/swarm/.env.local"), "utf8");
+      const savedUi = await readFile(resolve(fixture, "swarm-ui/.env.local"), "utf8");
+      assert.ok(savedAgent.includes(`RALLYPOINT_SUPABASE_KEY=${key}\n`));
+      assert.ok(savedUi.includes(`NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY=${key}\n`));
+      assert.ok(!savedAgent.includes(serviceKey));
+      assert.ok(!savedUi.includes(serviceKey));
+    }
+    assert.deepEqual(secretsSet, [SECRET, SECRET, SECRET]);
 
     await rm(resolve(fixture, "swarm-ui"), { recursive: true, force: true });
   });

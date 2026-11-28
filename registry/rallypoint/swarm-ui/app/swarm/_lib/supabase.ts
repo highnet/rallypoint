@@ -8,15 +8,30 @@ import type { SwarmTable, SwarmTables } from "./types";
  * delete or RPC-with-side-effects call anywhere in the swarm UI.
  *
  * Token: the signed-in user's access token (cookie `rp-swarm-token`, private
- * mode) or else the publishable key. RLS decides what each can read.
+ * mode) or the legacy anon JWT. The publishable key goes in apikey.
+ * RLS decides what each request can read.
  */
 
 export const TOKEN_COOKIE = "rp-swarm-token";
+export const SIGNED_OUT_COOKIE = "rp-swarm-signed-out";
 
 export const ENV_URL = "NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL";
 export const ENV_KEY = "NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY";
 
 export type SupabaseEnv = { url: string; key: string };
+
+const isJwt = (value: string) => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value);
+
+function isPrivilegedKey(key: string): boolean {
+  if (key.startsWith("sb_secret_")) return true;
+  if (!isJwt(key)) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8"));
+    return payload?.role === "service_role";
+  } catch {
+    return false;
+  }
+}
 
 export function readSupabaseEnv(): { env: SupabaseEnv | null; missing: string[] } {
   // Read at runtime (indexed access is not inlined at build), so a deploy can
@@ -25,15 +40,16 @@ export function readSupabaseEnv(): { env: SupabaseEnv | null; missing: string[] 
   const key = process.env[ENV_KEY]?.trim() ?? "";
   const missing: string[] = [];
   if (!url) missing.push(ENV_URL);
-  if (!key) missing.push(ENV_KEY);
+  if (!key || isPrivilegedKey(key)) missing.push(ENV_KEY);
   if (missing.length > 0) return { env: null, missing };
   return { env: { url: url.replace(/\/+$/, ""), key }, missing };
 }
 
 export async function readSessionToken(): Promise<string | null> {
   const jar = await cookies();
+  if (jar.get(SIGNED_OUT_COOKIE)?.value) return null;
   const value = jar.get(TOKEN_COOKIE)?.value;
-  return value ? value : null;
+  return value && isJwt(value) ? value : null;
 }
 
 export type ReadError = {
@@ -54,14 +70,15 @@ export type SelectOptions = {
   limit?: number;
   /** Extra PostgREST filters, e.g. { status: "eq.working", id: "in.(1,2)" }. */
   filters?: Record<string, string>;
-  /** Force the anon key even when a session token exists. */
+  /** Read without the signed-in user even when a session token exists. */
   anon?: boolean;
 };
 
 function headers(env: SupabaseEnv, token: string | null): Record<string, string> {
+  const bearer = token ?? (isJwt(env.key) ? env.key : null);
   return {
     apikey: env.key,
-    Authorization: `Bearer ${token ?? env.key}`,
+    ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
     Accept: "application/json",
   };
 }
@@ -174,7 +191,10 @@ export async function countRows(
 
 /* ───────────── Supabase Auth (private mode). Reads and session only. ───────────── */
 
-export type AuthResult = { ok: true; token: string; expiresIn: number } | { ok: false; message: string };
+export type AuthSession = { token: string; refreshToken: string; email?: string };
+export type AuthResult =
+  | { ok: true; session: AuthSession }
+  | { ok: false; message: string; refused: boolean };
 
 function authMessage(body: unknown, fallback: string): string {
   if (body && typeof body === "object") {
@@ -186,33 +206,47 @@ function authMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
-/** `POST /auth/v1/token?grant_type=password` */
-export async function passwordSignIn(email: string, password: string): Promise<AuthResult> {
+async function exchangeSession(
+  grant: "password" | "refresh_token" | "pkce",
+  credentials: Record<string, string>,
+): Promise<AuthResult> {
   const { env } = readSupabaseEnv();
-  if (!env) return { ok: false, message: "Supabase env is not set." };
+  if (!env) return { ok: false, message: "Supabase env is not set.", refused: false };
   try {
-    const res = await fetch(`${env.url}/auth/v1/token?grant_type=password`, {
+    const res = await fetch(`${env.url}/auth/v1/token?grant_type=${grant}`, {
       method: "POST",
       headers: { apikey: env.key, "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(credentials),
       cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     });
-    const body = (await res.json().catch(() => null)) as
-      | { access_token?: string; expires_in?: number }
-      | null;
-    if (!res.ok || !body?.access_token) {
-      return { ok: false, message: authMessage(body, "Sign-in failed.") };
+    const body = (await res.json().catch(() => null)) as {
+      access_token?: string;
+      refresh_token?: string;
+      user?: { email?: string };
+    } | null;
+    if (!res.ok || !body?.access_token || !body.refresh_token) {
+      return {
+        ok: false,
+        message: authMessage(body, "Sign-in failed."),
+        refused: [400, 401, 403, 404, 422].includes(res.status),
+      };
     }
-    return { ok: true, token: body.access_token, expiresIn: body.expires_in ?? 3600 };
+    return { ok: true, session: { token: body.access_token, refreshToken: body.refresh_token, email: body.user?.email } };
   } catch {
-    return { ok: false, message: "Could not reach Supabase Auth." };
+    return { ok: false, message: "Could not reach Supabase Auth.", refused: false };
   }
 }
+
+export const passwordSignIn = (email: string, password: string) => exchangeSession("password", { email, password });
+export const refreshSession = (refresh_token: string) => exchangeSession("refresh_token", { refresh_token });
+export const exchangeCode = (auth_code: string, code_verifier: string) => exchangeSession("pkce", { auth_code, code_verifier });
 
 /** `POST /auth/v1/otp`: sends a magic link to an existing user. */
 export async function sendMagicLink(
   email: string,
   redirectTo: string,
+  codeChallenge: string,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   const { env } = readSupabaseEnv();
   if (!env) return { ok: false, message: "Supabase env is not set." };
@@ -222,7 +256,7 @@ export async function sendMagicLink(
       {
         method: "POST",
         headers: { apikey: env.key, "Content-Type": "application/json" },
-        body: JSON.stringify({ email, create_user: false }),
+        body: JSON.stringify({ email, create_user: false, code_challenge: codeChallenge, code_challenge_method: "s256" }),
         cache: "no-store",
       },
     );
@@ -236,17 +270,14 @@ export async function sendMagicLink(
   }
 }
 
-/** `GET /auth/v1/user`: true when the access token is valid. */
-export async function verifyToken(token: string): Promise<boolean> {
+/** Revoke only the current browser's Supabase session. */
+export async function revokeSession(token: string): Promise<void> {
   const { env } = readSupabaseEnv();
-  if (!env) return false;
-  try {
-    const res = await fetch(`${env.url}/auth/v1/user`, {
-      headers: { apikey: env.key, Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  if (!env) return;
+  await fetch(`${env.url}/auth/v1/logout?scope=local`, {
+    method: "POST",
+    headers: headers(env, token),
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
 }

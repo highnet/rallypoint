@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { holdLive, isLiveHeld, onLiveHoldChange } from "../_lib/live";
-import { liveToken } from "../_lib/live-token";
 
 /**
  * Live updates for every swarm page. Mounted once in the layout, it listens
@@ -16,7 +15,7 @@ import { liveToken } from "../_lib/live-token";
  *
  * - Debounced: 1.5 s after the last change, and at most 6 s after the first
  *   of a steady stream.
- * - Falls back to a refresh every 60 s while Realtime is unavailable (no
+ * - Refreshes every 60 s for clock-based expiry and when Realtime is unavailable (no
  *   publication, blocked WebSocket, expired session) or reconnecting.
  * - Waits while the tab is hidden or something holds the live signal (the
  *   fleet replay: `useLiveHold(replaying)`), then refreshes once if anything
@@ -32,7 +31,6 @@ const POLL_MS = 60_000;
 /** Consecutive channel errors before settling on polling. */
 const GIVE_UP_AFTER = 3;
 /** Renew the private-mode token this long before it expires. */
-const RENEW_BEFORE_MS = 60_000;
 
 type Status = "connecting" | "live" | "reconnecting" | "polling";
 type Shown = Status | "held";
@@ -69,7 +67,7 @@ export function LiveRefresh({
   /** The publishable (anon) key; never the service-role key. */
   publishableKey: string;
   tables: readonly string[];
-  /** Private mode: authorise Realtime with the reader's session token. */
+  /** Private mode uses a same-origin stream instead of the browser Supabase connection. */
   withSession: boolean;
 }) {
   const router = useRouter();
@@ -84,8 +82,8 @@ export function LiveRefresh({
     let pending = false;
     let debounce: number | undefined;
     let firstChangeAt = 0;
-    let poll: number | undefined;
-    let renew: number | undefined;
+    let stream: EventSource | null = null;
+    let reconnect: number | undefined;
     let client: RealtimeClient | null = null;
     let errors = 0;
     let wasDown = false;
@@ -114,21 +112,17 @@ export function LiveRefresh({
       if (pending && !idle()) changed();
     };
 
-    const startPolling = () => {
-      if (poll !== undefined) return;
-      poll = window.setInterval(() => {
-        if (idle()) pending = true;
-        else router.refresh();
-      }, POLL_MS);
-    };
-
-    const stopPolling = () => {
-      window.clearInterval(poll);
-      poll = undefined;
-    };
+    // Expiry is a clock boundary, so Realtime sends nothing when an agent goes silent.
+    // Keep a slow refresh alongside Realtime so the header and session list age out.
+    const poll = window.setInterval(() => {
+      if (idle()) pending = true;
+      else router.refresh();
+    }, POLL_MS);
 
     const shutDown = () => {
-      window.clearTimeout(renew);
+      window.clearTimeout(reconnect);
+      stream?.close();
+      stream = null;
       const closing = client;
       client = null;
       if (closing) void closing.removeAllChannels().finally(() => closing.disconnect());
@@ -138,43 +132,61 @@ export function LiveRefresh({
       if (disposed) return;
       shutDown();
       setStatus("polling");
-      startPolling();
     };
 
-    // Private mode: the token is Supabase's short-lived access token. Swap
-    // in a newer one if the reader signed in again; otherwise stop listening
-    // before it expires and poll, as the pages will ask them to sign in.
-    const scheduleRenew = (current: string, expiresAt: number) => {
-      window.clearTimeout(renew);
-      renew = window.setTimeout(
-        async () => {
-          const next = await liveToken().catch(() => null);
-          if (disposed || !client) return;
-          if (!next || next.token === current) return fallBack();
-          await client.setAuth(next.token);
-          scheduleRenew(next.token, next.expiresAt);
-        },
-        Math.max(0, expiresAt - Date.now() - RENEW_BEFORE_MS),
-      );
+    // Private mode receives only invalidation signals. The server owns the
+    // Supabase connection and renews cookies before opening the next stream.
+    const connectPrivate = () => {
+      if (disposed) return;
+      stream = new EventSource("/swarm/live");
+      stream.addEventListener("update", changed);
+      stream.addEventListener("ready", () => {
+        if (disposed) return;
+        errors = 0;
+        setStatus("live");
+        // Postgres Changes cannot replay updates missed during stream rollover.
+        if (wasDown) changed();
+        wasDown = false;
+      });
+      stream.addEventListener("expired", () => {
+        if (disposed) return;
+        shutDown();
+        window.location.replace("/swarm/sign-in?expired=1");
+      });
+      const failed = () => {
+        if (disposed || !stream) return;
+        stream.close();
+        stream = null;
+        errors += 1;
+        if (errors >= GIVE_UP_AFTER) return fallBack();
+        wasDown = true;
+        reconnect = window.setTimeout(connectPrivate, 1000);
+      };
+      stream.addEventListener("unavailable", failed);
+      stream.onerror = failed;
     };
 
+    const signingOut = () => {
+      disposed = true;
+      window.clearTimeout(debounce);
+      window.clearInterval(poll);
+      shutDown();
+    };
+    window.addEventListener("rp-swarm-sign-out", signingOut);
     const unhold = onLiveHoldChange(resume);
     document.addEventListener("visibilitychange", resume);
 
     void (async () => {
       try {
+        if (withSession) {
+          if (typeof EventSource === "undefined") return fallBack();
+          return connectPrivate();
+        }
         if (watched.length === 0 || typeof WebSocket === "undefined") return fallBack();
-        const session = withSession ? await liveToken() : null;
-        if (disposed) return;
-        if (withSession && !session) return fallBack();
         // Loaded on demand, so pages do not wait for it.
         const { RealtimeClient: Client } = await import("@supabase/realtime-js");
         if (disposed) return;
         client = new Client(`${url}/realtime/v1`, { params: { apikey: publishableKey } });
-        if (session) {
-          await client.setAuth(session.token);
-          scheduleRenew(session.token, session.expiresAt);
-        }
         // `wait` makes the server confirm the postgres_changes subscription,
         // so a table missing from the publication reports CHANNEL_ERROR
         // instead of a silent "Live".
@@ -188,7 +200,6 @@ export function LiveRefresh({
           if (disposed || !client) return;
           if (state === "SUBSCRIBED") {
             errors = 0;
-            stopPolling();
             setStatus("live");
             // Catch up on whatever changed while the connection was down.
             if (wasDown) changed();
@@ -204,7 +215,6 @@ export function LiveRefresh({
               return fallBack();
             }
             setStatus("reconnecting");
-            startPolling();
           }
         });
       } catch {
@@ -215,9 +225,10 @@ export function LiveRefresh({
     return () => {
       disposed = true;
       window.clearTimeout(debounce);
-      stopPolling();
+      window.clearInterval(poll);
       unhold();
       document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("rp-swarm-sign-out", signingOut);
       shutDown();
     };
   }, [publishableKey, router, tableKey, url, withSession]);

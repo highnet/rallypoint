@@ -78,7 +78,8 @@ session and uses the same lease, slot, budget and retro checks below.
    submission or status, inspect the role before retrying. Run the checked
    command again without `--dry-run`. For a remote session launched from a
    client UI, copy the dry run's generated prompt verbatim into the fresh
-   session on that branch.
+   session on that branch. The generated prompt opens a session and takes the
+   exact role and item with `swarm next`, which records the assignment.
 
    Verify the retro with `swarm retros --session <session ID> --limit 1 --json`
    before reusing the slot. If the role could not open a session, inspect

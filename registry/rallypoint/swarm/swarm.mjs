@@ -13,18 +13,20 @@
 // This file and lib/ are frozen to the improver: the swarm cannot edit the
 // code that measures it.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, statSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { allTargets, parseSwarmConfig } from "./lib/config.mjs";
 import { DEFAULT_MAX_WAIT_MS, dispatchCodexCloud } from "./lib/codex-cloud.mjs";
 import { dispatchLocal, doctorRuntime } from "./lib/local-runtime.mjs";
 import { MemoryError, memoryFromEnv } from "./lib/memory.mjs";
-import { ROLE_WHEN, computeQueues, pickRole, referencedIssues } from "./lib/roles.mjs";
+import { DEFAULT_ROLE_ORDER, ROLE_WHEN, computeQueues, pickRole, referencedIssues } from "./lib/roles.mjs";
 import { referee } from "./lib/referee.mjs";
 import { renderUiConfig } from "./lib/ui-config.mjs";
 
@@ -68,7 +70,7 @@ const positionals = () => {
   }
   return out;
 };
-const BOOLEAN_FLAGS = new Set(["json", "dry-run", "force", "no-record", "help", "kept", "reverted", "abandon", "no-color", "since-change", "first"]);
+const BOOLEAN_FLAGS = new Set(["json", "dry-run", "force", "no-record", "help", "kept", "reverted", "abandon", "no-color", "since-change", "first", "if-open"]);
 
 const asJson = flag("json");
 const tty = process.stdout.isTTY && !flag("no-color") && !asJson;
@@ -181,6 +183,18 @@ const requireSession = () => {
   return session;
 };
 
+const HEARTBEAT_INTERVAL_MS = 120_000;
+const SESSION_LIVE_MS = 10 * 60_000;
+const pulse = (id) => memory.heartbeat(id, AbortSignal.timeout(10_000));
+const processAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const touch = async (session, patch = {}) =>
   memory.update("swarm_sessions", session.id, { last_seen_at: new Date().toISOString(), ...patch });
 
@@ -216,9 +230,16 @@ ${strong("Setup")}
                                  generate the project's app/swarm/swarm.config.ts
 
 ${strong("A session")}
-  prepare [--agent <name>]       open a session
-  next [target] [--only a,b] [--issue N | --pr N]     take your role (merger → fixer → reviewer →
+  prepare [--agent <name>] [--role r] [--target t] [--issue n] [--pr n]
+                                 open a session; a dispatched session may name its role here
+  next [target] [--only a,b] [--issue N | --pr N]
+                                 take your role (merger → fixer → reviewer →
                                  improver → worker → planner → janitor)
+  assign [--role r] [--target t] [--issue n] [--pr n] [--if-open]
+                                 record what the open session is working on
+                                 (claim.mjs, review.mjs and lease.mjs do this)
+  heartbeat [--watch-pid <pid>]  refresh the session (repeat while that process lives)
+  sweep                         mark stale sessions abandoned
   log "<note>"                   progress as you go
   say --kind question|proposal|handoff|answer|note [--ref #n] [--thread id] "<body>"
   inbox [--ref #n] [--limit n]   recent messages
@@ -341,6 +362,15 @@ commands.doctor = async () => {
     } catch (error) {
       add("schema", false, `${error.message} (apply .rallypoint/swarm/schema.sql)`);
     }
+    if (schemaOk) {
+      const fix = "reapply .rallypoint/swarm/schema.sql in Supabase";
+      try {
+        const ready = (await memory.heartbeatReady()) === true;
+        add("heartbeat", ready, ready ? "schema ready" : fix);
+      } catch (error) {
+        add("heartbeat", false, `${error.message} (${fix})`);
+      }
+    }
     // Live dashboard updates. Optional: without them the dashboard polls once
     // a minute, so this warns and never fails.
     if (schemaOk) {
@@ -451,17 +481,153 @@ commands.init = async () => {
   return EXIT.OK;
 };
 
+// What a session is working on: the same columns `swarm next` writes
+// (role, target, issue, pr), read from flags and checked before anything is
+// written. Only the flags given are returned, so a later call can add the
+// issue a claim took without clearing the role.
+const readAssignment = () => {
+  const assignment = {};
+  const valueOf = (name) => {
+    if (!rest.includes(`--${name}`)) return undefined;
+    const value = option(name);
+    if (value === undefined || value.trim() === "") throw new UsageError(`--${name} needs a value`);
+    return value.trim();
+  };
+  const role = valueOf("role");
+  if (role !== undefined) {
+    if (!DEFAULT_ROLE_ORDER.includes(role)) {
+      throw new UsageError(`unknown role "${role}"; roles: ${DEFAULT_ROLE_ORDER.join(", ")}`);
+    }
+    assignment.role = role;
+  }
+  const target = valueOf("target");
+  if (target !== undefined) {
+    const { config } = loadSwarmConfig();
+    if (!allTargets(config).some((t) => t.id === target)) {
+      throw new UsageError(`unknown target "${target}"; targets: ${allTargets(config).map((t) => t.id).join(", ") || "(none)"}`);
+    }
+    assignment.target = target;
+  }
+  for (const name of ["issue", "pr"]) {
+    const raw = valueOf(name);
+    if (raw === undefined) continue;
+    const number = intOrNull(raw);
+    if (number === null || number < 1) throw new UsageError(`--${name} must be a positive number, not "${raw}"`);
+    assignment[name] = number;
+  }
+  return assignment;
+};
+
+const describeAssignment = (assignment) => {
+  const lines = [];
+  if (assignment.role) lines.push(`ROLE ${assignment.role}`);
+  const ref = assignment.pr ? `PR #${assignment.pr}` : assignment.issue ? `#${assignment.issue}` : null;
+  if (ref || assignment.target) lines.push(`TARGET ${ref ?? "-"}${assignment.target ? ` ${muted(`(target ${assignment.target})`)}` : ""}`);
+  if (assignment.role) lines.push(...roleFiles(assignment.role).map((file) => `READ ${file}`));
+  return lines;
+};
+
+const sessionWith = (session, assignment) => ({
+  ...session,
+  ...(assignment.role ? { role: assignment.role } : {}),
+  ...(assignment.target ? { target: assignment.target } : {}),
+});
+
 commands.prepare = async () => {
+  const assignment = readAssignment();
+  const assigned = Object.keys(assignment).length > 0;
+  const read = assignment.role ? roleFiles(assignment.role) : [];
   const existing = readSession();
   if (existing?.id && !flag("force")) {
-    out({ session: existing, reused: true }, `${muted("session already open:")} ${existing.id} ${muted("(use --force for a new one)")}`);
-    return EXIT.OK;
+    const [stored] = await memory.select("swarm_sessions", { filters: { id: `eq.${existing.id}` }, limit: 1 });
+    if (stored?.status === "working" && Date.parse(stored.last_seen_at) > Date.now() - SESSION_LIVE_MS) {
+      if (!assigned) {
+        out({ session: existing, reused: true }, `${muted("session already open:")} ${existing.id} ${muted("(use --force for a new one)")}`);
+        return EXIT.OK;
+      }
+      // A dispatched session that already prepared: record the assignment on
+      // the live session rather than opening a second one.
+      await touch(existing, assignment);
+      const session = sessionWith(existing, assignment);
+      writeSession(session);
+      out(
+        { session, reused: true, assignment, read },
+        [`${muted("session already open:")} ${existing.id} ${muted("· assignment recorded")}`, ...describeAssignment(assignment)].join("\n"),
+      );
+      return EXIT.OK;
+    }
+  }
+  if (process.env.RALLYPOINT_SWARM_SESSION) {
+    throw new UsageError("unset RALLYPOINT_SWARM_SESSION before opening a new session");
   }
   const agent = option("agent") ?? process.env.RALLYPOINT_AGENT ?? `agent-${randomBytes(3).toString("hex")}`;
-  const row = await memory.insert("swarm_sessions", { agent });
-  const session = { id: row.id, agent, startedAt: row.started_at };
+  const row = await memory.insert("swarm_sessions", { agent, ...assignment });
+  const session = sessionWith({ id: row.id, agent, startedAt: row.started_at }, assignment);
   writeSession(session);
-  out({ session }, `${green("session")} ${session.id} ${muted(`as ${agent}`)}\nNext: ${strong("swarm next")}`);
+  out(
+    { session, assignment, read },
+    [
+      `${green("session")} ${session.id} ${muted(`as ${agent}`)}`,
+      ...(assignment.role
+        ? describeAssignment(assignment)
+        : [...describeAssignment(assignment), `Next: ${strong("swarm next")}`]),
+    ].join("\n"),
+  );
+  return EXIT.OK;
+};
+
+commands.assign = async () => {
+  const assignment = readAssignment();
+  if (Object.keys(assignment).length === 0) throw new UsageError("assign needs --role, --target, --issue or --pr");
+  const session = readSession();
+  if (!session?.id) {
+    // The loop's scripts call this after every claim, verdict and lease, in
+    // repositories with and without a swarm session open.
+    if (flag("if-open")) {
+      out({ assigned: false, reason: "no open session" });
+      return EXIT.OK;
+    }
+    throw new UsageError("no open session: run “swarm prepare” first");
+  }
+  await touch(session, assignment);
+  const updated = sessionWith(session, assignment);
+  writeSession(updated);
+  out({ assigned: true, session: updated, assignment }, [`${green("assigned")} ${session.id}`, ...describeAssignment(assignment)].join("\n"));
+  return EXIT.OK;
+};
+
+commands.heartbeat = async () => {
+  const id = requireSession().id;
+  const owner = flag("watch-pid") ? Number(option("watch-pid")) : null;
+  if (owner !== null && (!Number.isInteger(owner) || owner < 2 || owner > 2_147_483_647 || owner === process.pid)) {
+    throw new UsageError("--watch-pid requires the PID of the process doing the work");
+  }
+  if (owner === null) {
+    const working = await pulse(id);
+    out({ working }, working ? "Session heartbeat recorded." : "The session is no longer working.");
+    return working ? EXIT.OK : EXIT.NOTHING;
+  }
+  // Check the owner often, even though writes are only every two minutes.
+  // That also bounds how long a killed referee's helper can stay around.
+  let nextPulse = 0;
+  while (processAlive(owner)) {
+    if (Date.now() >= nextPulse) {
+      try {
+        if (!await pulse(id)) return EXIT.NOTHING;
+      } catch (error) {
+        if (error.code === "PGRST202" || [401, 403].includes(error.status)) throw error;
+        console.error(`swarm heartbeat: ${error.message}`);
+      }
+      nextPulse = Date.now() + HEARTBEAT_INTERVAL_MS;
+    }
+    await delay(1000);
+  }
+  return EXIT.OK;
+};
+
+commands.sweep = async () => {
+  const swept = await memory.sweep();
+  out({ swept }, `Marked ${swept} stale session(s) abandoned.`);
   return EXIT.OK;
 };
 
@@ -688,10 +854,18 @@ commands.referee = async () => {
     }
   }
 
+  const heartbeat = session?.id && memory.canWrite()
+    ? spawn(process.execPath, [fileURLToPath(import.meta.url), "heartbeat", "--cwd", cwd, "--watch-pid", String(process.pid)], {
+        cwd, env: { ...process.env, RALLYPOINT_SWARM_SESSION: session.id },
+        stdio: ["ignore", "ignore", "inherit"],
+      })
+    : null;
+  heartbeat?.on("error", (error) => console.error(`swarm heartbeat: ${error.message}`));
   let result;
   try {
     result = referee({ measure, runCommand, cwd, baselineCwd, requireBaseline: !flag("first") });
   } finally {
+    heartbeat?.kill();
     if (worktree) {
       try {
         git("worktree", "remove", "--force", worktree);
@@ -1126,7 +1300,7 @@ commands.status = async () => {
   return EXIT.OK;
 };
 
-const validateDispatch = (runtime, repository) => {
+const validateDispatch = async (runtime, repository) => {
   const role = option("role");
   const ref = dispatchRef(role);
   const { config, problems } = loadSwarmConfig();
@@ -1157,7 +1331,22 @@ const validateDispatch = (runtime, repository) => {
     }
     throw new UsageError(`required dispatch instruction is missing, empty or unreadable: ${file}`);
   }
-  const item = ref ? exactQueue({ role, ref, target, labels: loadLoopConfig()?.labels ?? {} }).item : null;
+  const loop = loadLoopConfig();
+  let item = null;
+  if (ref) {
+    item = exactQueue({ role, ref, target, labels: loop?.labels ?? {} }).item;
+  } else {
+    const board = await gatherBoard(config, loop);
+    const queues = computeQueues({
+      ...board,
+      labels: loop?.labels ?? {},
+      target,
+      improverRetroThreshold: config.improverRetroThreshold,
+    });
+    if (!queues[role]?.count) {
+      throw new UsageError(`no eligible work for ${role}${target ? ` on ${target}` : ""}`);
+    }
+  }
   const cli = "node .rallypoint/swarm/swarm.mjs";
   const next = `${cli} next${target ? ` ${JSON.stringify(target)}` : ""} --only ${role}${ref ? ` --${ref.kind} ${ref.number}` : ""}`;
   const prompt = [
@@ -1177,7 +1366,7 @@ commands.dispatch = async () => {
   const structured = ["role", "issue", "pr", "target", "agent", "dry-run"].some(flag);
   if (structured && flag("prompt")) throw new UsageError("choose structured dispatch flags or --prompt");
   const root = git("rev-parse", "--show-toplevel");
-  const plan = structured ? validateDispatch(runtime, root) : null;
+  const plan = structured ? await validateDispatch(runtime, root) : null;
   const prompt = plan?.prompt ?? option("prompt");
   if (!prompt?.trim()) throw new UsageError("dispatch requires --prompt or --role");
   const maxWaitMs = flag("max-wait-seconds") ? Number(option("max-wait-seconds")) * 1000 : DEFAULT_MAX_WAIT_MS;
@@ -1194,10 +1383,29 @@ commands.dispatch = async () => {
     return EXIT.OK;
   }
   if (runtime !== "codex-cloud") {
-    const childStatus = await dispatchLocal({
-      runtime, cwd: root, prompt, maxWaitMs,
-      stdout: asJson ? process.stderr : "inherit",
-    });
+    const previous = readSession()?.id;
+    let beating = false;
+    const timer = memory.canWrite() ? setInterval(async () => {
+      if (beating) return;
+      beating = true;
+      try {
+        const session = readSession();
+        if (session?.id && session.id !== previous) await pulse(session.id);
+      } catch (error) {
+        console.error(`swarm heartbeat: ${error.message}`);
+      } finally {
+        beating = false;
+      }
+    }, HEARTBEAT_INTERVAL_MS) : null;
+    let childStatus;
+    try {
+      childStatus = await dispatchLocal({
+        runtime, cwd: root, prompt, maxWaitMs,
+        stdout: asJson ? process.stderr : "inherit",
+      });
+    } finally {
+      clearInterval(timer);
+    }
     out({ runtime, childStatus }, `${runtime} exited with code ${childStatus}.`);
     return childStatus === 0 ? EXIT.OK : EXIT.ERROR;
   }

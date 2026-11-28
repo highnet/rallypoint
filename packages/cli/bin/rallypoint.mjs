@@ -13,7 +13,7 @@ import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "0.11.0"; // x-release-please-version
+const VERSION = "0.12.0"; // x-release-please-version
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const command = args[0];
@@ -57,10 +57,11 @@ ${strong("Swarm")}
 
 ${strong("Connect")}
   Run after "add swarm" and applying schema.sql. Asks for the Supabase URL,
-  the publishable (anon) key, the service-role key (hidden, used once, never
-  saved) and the swarm secret (hidden, or generated). Sets the secret in the
-  database, verifies it, and writes gitignored env files: agents read
-  .rallypoint/swarm/.env.local, the dashboard reads its own .env.local.
+  the publishable or legacy anon key, the secret or legacy service-role key
+  (hidden, used once, never saved) and the swarm secret (hidden or generated).
+  Sets the secret in the database, verifies it, and writes gitignored env
+  files. Agents read .rallypoint/swarm/.env.local, and the dashboard reads
+  its own .env.local.
   Real environment variables still win over the files.
 
 ${strong("Init")}
@@ -633,11 +634,23 @@ function createPrompter() {
   return { interactive, visible, hidden };
 }
 
+const isJwt = (value) => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value);
+
+function isPrivilegedKey(key) {
+  if (key.startsWith("sb_secret_")) return true;
+  if (!isJwt(key)) return false;
+  try {
+    return JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8"))?.role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
 const authHeaders = (key) => ({
   apikey: key,
   // Legacy keys are JWTs and also go in Authorization; the newer
   // sb_publishable_/sb_secret_ keys are not JWTs and only go in apikey.
-  ...(key.startsWith("eyJ") ? { Authorization: `Bearer ${key}` } : {}),
+  ...(isJwt(key) ? { Authorization: `Bearer ${key}` } : {}),
   "Content-Type": "application/json",
   Accept: "application/json",
 });
@@ -699,8 +712,11 @@ async function connectSwarm() {
   if (!/^https?:\/\/\S+$/.test(url)) throw new Error(`“${url || "(empty)"}” is not a URL like https://<project>.supabase.co; nothing was changed`);
 
   const knownKey = known("RALLYPOINT_SUPABASE_KEY");
-  const key = value("--key") || (await ask.visible(withDefault("Publishable (anon) key", knownKey ? "keep current" : ""))) || knownKey;
-  if (!key) throw new Error("the publishable (anon) key is required (Project settings > API keys); nothing was changed");
+  const key = (value("--key") || (await ask.visible(withDefault("Publishable key (or legacy anon key)", knownKey ? "keep current" : ""))) || knownKey).trim();
+  if (!key) throw new Error("the publishable key (or legacy anon key) is required (Project settings > API keys); nothing was changed");
+  if (isPrivilegedKey(key)) {
+    throw new Error("use a publishable key or legacy anon key for --key. Supply elevated Supabase keys at the hidden admin prompt or via RALLYPOINT_SUPABASE_SERVICE_KEY. Nothing was changed");
+  }
 
   // --no-db never writes the secret, and the secret is verified against the
   // database before anything is saved, so a freshly generated one can only
@@ -731,14 +747,14 @@ async function connectSwarm() {
   if (has("--no-db")) {
     console.log(`  ${muted("skip")}  database: --no-db (the secret must already be set there)`);
   } else {
-    const serviceKey = process.env.RALLYPOINT_SUPABASE_SERVICE_KEY
-      || (await ask.hidden("Service-role key (hidden; used once to set the secret, never saved): "));
-    if (!serviceKey) throw new Error("the service-role key is required to set the secret (or pass --no-db); nothing was changed");
+    const serviceKey = process.env.RALLYPOINT_SUPABASE_SERVICE_KEY?.trim()
+      || (await ask.hidden("Secret key or legacy service-role key (hidden; used once to set the swarm secret, never saved): ")).trim();
+    if (!serviceKey) throw new Error("a Supabase secret key or legacy service-role key is required to set the swarm secret (or pass --no-db); nothing was changed");
     try {
       await rpc(url, serviceKey, "swarm_set_secret", { p_secret: secret });
     } catch (error) {
       const hint = [401, 403, 404].includes(error.status) || /permission denied/i.test(error.message)
-        ? " Re-apply .rallypoint/swarm/schema.sql (it lets service_role set the secret) and check that the key is the service-role key."
+        ? " Re-apply .rallypoint/swarm/schema.sql (it lets service_role set the secret) and check that you used a Supabase secret key or legacy service-role key."
         : "";
       throw new Error(`${error.message}.${hint} Nothing was written.`);
     }

@@ -4,7 +4,7 @@ import { cache } from "react";
 import { swarmConfig } from "../swarm.config";
 import type { SwarmInput } from "../_graph/model";
 import type { MeasureMode, SwarmTarget } from "./config-types";
-import { toSwarmInput } from "./fleet-graph";
+import { fleetLabelSector, LIVE_WINDOW_MS, toSwarmInput } from "./fleet-graph";
 import { word } from "./format";
 import {
   deliveryOf,
@@ -14,6 +14,8 @@ import {
   listDirectory,
   listItems,
   readFile,
+  readPullPaths,
+  FLEET_PATH_PULL_LIMIT,
   readDefaultBranch,
   readGithubRepo,
   targetsOf,
@@ -23,6 +25,7 @@ import {
   type LaneId,
   type RepoEntry,
 } from "./github";
+import { expiryOf, hasRefreshSession } from "./session";
 import {
   countRows,
   isAuthError,
@@ -61,6 +64,7 @@ import type {
 /* ───────────────────────── Connection state ───────────────────────── */
 
 export type SwarmContext =
+  | { state: "recover" }
   | { state: "unconfigured"; missing: string[] }
   | { state: "unreachable"; message: string }
   | { state: "no-schema"; message: string }
@@ -99,9 +103,12 @@ export const getSwarmContext = cache(async (): Promise<SwarmContext> => {
   if (!env) return { state: "unconfigured", missing };
 
   const token = await readSessionToken();
+  const refreshable = await hasRefreshSession();
+  if (refreshable && expiryOf(token) <= Date.now()) return { state: "recover" };
   let read = await selectRows("swarm_settings", { select: "key,value" });
   let expired = false;
   if (!read.ok && token && isAuthError(read.error)) {
+    if (refreshable) return { state: "recover" };
     // The session token was refused (expired). Fall back to the anon key.
     expired = true;
     read = await selectRows("swarm_settings", { select: "key,value", anon: true });
@@ -124,7 +131,7 @@ export const getSwarmContext = cache(async (): Promise<SwarmContext> => {
 });
 
 export async function isSignedIn(): Promise<boolean> {
-  return Boolean(await readSessionToken());
+  return expiryOf(await readSessionToken()) > Date.now();
 }
 
 /* ───────────────────────── Helpers ───────────────────────── */
@@ -188,7 +195,7 @@ export type ProgressData = {
   github: GithubState | null;
   delivery: Delivery | null;
   deliveryByTarget: TargetDelivery[];
-  /** Working sessions seen in the last two hours, newest first. */
+  /** Working sessions seen in the last ten minutes, newest first. */
   fleet: FleetRow[];
   /** The newest buried idea, for the "latest" line. */
   lastBuried: BuriedRow | null;
@@ -434,6 +441,7 @@ export type FleetGraphData = {
   input: SwarmInput;
   /** Why the graph shows memory only, when GitHub could not be read. */
   githubNote: string | null;
+  delivery: Delivery | null;
   errors: Errors;
 };
 
@@ -460,16 +468,38 @@ export async function getFleetGraph(): Promise<FleetGraphData> {
   const resultRows = take(results, [], errors);
   const versionRows = take(versions, [], errors);
   const buriedRows = take(buried, [], errors);
+  const targets = resolveTargets([
+    ...sessionRows.map((row) => row.target),
+    ...resultRows.map((row) => row.target),
+    ...versionRows.map((row) => row.target),
+    ...buriedRows.map((row) => row.target),
+  ]);
+  const fleetSectors = swarmConfig.fleetSectors ?? [];
+  const changedPaths = new Map<number, string[]>();
+  let missingPaths = false;
+  const repo = readGithubRepo();
+  if (github.ok && repo && fleetSectors.some((sector) => sector.match.paths?.length)) {
+    const targetIds = new Set([...targets, ...fleetSectors].map((sector) => sector.id));
+    const labeled = new Set(github.items.filter((item) => fleetLabelSector(item, targetIds, fleetSectors)).map((item) => item.number));
+    const unlabeledIssues = new Set(github.items.filter((item) => !item.isPullRequest && !labeled.has(item.number)).map((item) => item.number));
+    const prs = github.items.filter((item) =>
+      item.isPullRequest && (item.state === "open" || item.mergedAt) &&
+      !labeled.has(item.number) && (!item.closes.some((number) => labeled.has(number)) || item.closes.some((number) => unlabeledIssues.has(number))),
+    );
+    const batch = prs.slice(0, FLEET_PATH_PULL_LIMIT);
+    const files = await Promise.all(batch.map((pr) => readPullPaths(repo, pr.number)));
+    files.forEach((result, index) => {
+      if (result) changedPaths.set(batch[index]!.number, result.paths);
+    });
+    missingPaths = changedPaths.size !== prs.length || files.some((result) => result?.truncated);
+  }
   const input = toSwarmInput({
     now: Date.now(),
     integrationBranch: swarmConfig.integrationBranch || defaultBranch || "main",
     branchPrefix: swarmConfig.branchPrefix,
-    targets: resolveTargets([
-      ...sessionRows.map((row) => row.target),
-      ...resultRows.map((row) => row.target),
-      ...versionRows.map((row) => row.target),
-      ...buriedRows.map((row) => row.target),
-    ]),
+    targets,
+    fleetSectors,
+    changedPaths,
     sessions: sessionRows,
     progress: take(progress, [], errors),
     results: resultRows,
@@ -479,20 +509,28 @@ export async function getFleetGraph(): Promise<FleetGraphData> {
     github: github.ok ? github.items : null,
     shippedUnit: word("shipped"),
   });
-  return { input, githubNote: github.ok ? null : github.message, errors };
+  const githubNote = github.ok
+    ? [
+        github.truncated ? "Progress covers the GitHub items returned by the recent-item limit." : null,
+        missingPaths ? "Changed paths were unavailable for some pull requests." : null,
+      ].filter(Boolean).join(" ") || null
+    : `GitHub is unavailable. ${github.message}`;
+  return { input, githubNote, delivery: github.ok ? deliveryOf(github.items) : null, errors };
 }
 
 /* ───────────────────────── Sessions ───────────────────────── */
 
 export type SessionWithMemory = SessionRow & { retros: RetroRow[]; progress: ProgressRow[] };
 
-export async function getSessions(status?: SessionRow["status"]) {
+export async function getSessions(status?: SessionRow["status"] | "silent", now = Date.now()) {
   const errors: Errors = [];
   const sessions = take(
     await selectRows("swarm_sessions", {
       order: "started_at.desc",
       limit: 50,
-      filters: status ? { status: `eq.${status}` } : {},
+      filters: !status ? {} : status === "working" || status === "silent"
+        ? { status: "eq.working", last_seen_at: `${status === "working" ? "gt" : "lte"}.${new Date(now - LIVE_WINDOW_MS).toISOString()}` }
+        : { status: `eq.${status}` },
     }),
     [],
     errors,

@@ -21,7 +21,7 @@ requests, labels, reviews, merges. Swarm adds:
 | | Vanilla | Swarm |
 | --- | --- | --- |
 | Memory | GitHub history | Your own Supabase project: sessions, progress, retros, messages, results, versions, buried ideas, concepts |
-| Role choice | The orchestrator names the next role; each session takes one | `swarm next` picks it, finish-first: merger → fixer → reviewer → improver → worker → planner → janitor |
+| Role choice | The orchestrator names the next role; each session takes one | `swarm next` picks it, finish-first: merger → fixer → reviewer → improver → worker → planner → janitor. A session the conductor dispatched names its job instead: `swarm prepare --role <role> [--target t] [--issue n] [--pr n]` |
 | Quality gate | Independent review | A referee first (`score`, `checks` or `review` mode), then independent review |
 | Learning | Improver on delivery metrics | Plus a retro from every session, buried ideas, and concepts ported across targets |
 | Talking | None | Public messages in memory: questions, proposals, hand-offs. No private channels |
@@ -56,8 +56,8 @@ requests, labels, reviews, merges. Swarm adds:
    decides who hears a change). Applied an older `schema.sql`? Re-apply it,
    or run just `.rallypoint/swarm/realtime.sql`; `swarm doctor` says when.
 
-3. Connect it. This asks for the project URL, the publishable (anon) key,
-   the service-role key (hidden, used once, never saved) and the swarm
+3. Connect it. This asks for the project URL, the publishable key (or legacy anon key),
+   the Supabase secret key (or legacy service-role key, hidden and used once) and the swarm
    secret (hidden, 16+ characters, or leave it empty to generate one):
 
    ```bash
@@ -71,7 +71,7 @@ requests, labels, reviews, merges. Swarm adds:
 
    ```bash
    export RALLYPOINT_SUPABASE_URL=https://<project>.supabase.co
-   export RALLYPOINT_SUPABASE_KEY=<publishable (anon) key>
+   export RALLYPOINT_SUPABASE_KEY=<publishable key or legacy anon key>
    export RALLYPOINT_SWARM_SECRET=<the swarm secret>
    ```
 
@@ -91,7 +91,10 @@ requests, labels, reviews, merges. Swarm adds:
 
    > Run a swarm agent. Use the native swarm-agent skill and follow its shared Rallypoint instructions.
 
-   or leave it running in Claude Code with `/loop /swarm-conductor`.
+   or leave it running in Claude Code with `/loop /swarm-conductor`. The
+   conductor dispatches each session for a role it already chose, and the
+   session records it with `swarm prepare --role …`, so the fleet shows
+   every session's role, target, issue and pull request.
 
 New installs register both sets of skills. For an existing install, review
 the new `loop` and `swarm` items with `rallypoint view`, then run
@@ -254,3 +257,17 @@ lesson, so nobody retries it blindly.
    Rallypoint, and there is no Rallypoint server.
 8. `RALLYPOINT_SWARM_SECRET` lives only in agents' environments: never in a
    commit, an issue, a message, a log or a browser.
+
+## Session heartbeats
+
+Fleet and metrics count a working session for ten minutes after its last heartbeat.
+Logs and messages refresh it. Local dispatch refreshes a new session while its
+client runs, and the referee refreshes an open session while checks or a score
+command run. For another long step, run `swarm heartbeat --watch-pid <pid>` alongside
+it with the active session selected. The heartbeat stops when that process exits.
+`swarm heartbeat` sends one update.
+
+Run `npx rallypoint swarm sweep` from maintenance to mark silent sessions abandoned.
+It records their last heartbeat as their end time and can be run again safely.
+After upgrading, reapply `.rallypoint/swarm/schema.sql` in Supabase for the new
+expiry window and the two new commands.

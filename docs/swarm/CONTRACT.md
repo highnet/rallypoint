@@ -26,6 +26,7 @@ user's app.
 | ----------------------------------------- | -------------------------------- | ------- |
 | `RALLYPOINT_SUPABASE_URL`                 | CLI                              | no      |
 | `RALLYPOINT_SUPABASE_KEY`                 | CLI (publishable/anon key)       | no      |
+| `RALLYPOINT_SUPABASE_SERVICE_KEY`         | Connect only (Supabase secret key or legacy service-role key) | **yes** |
 | `RALLYPOINT_SWARM_SECRET`                 | CLI writes                       | **yes** |
 | `NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL`     | UI                               | no      |
 | `NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY`     | UI (publishable/anon key)        | no      |
@@ -34,8 +35,8 @@ user's app.
 | `RALLYPOINT_GITHUB_API_URL`               | UI, optional (GitHub Enterprise; default `https://api.github.com`) | no |
 
 The browser never writes. Agents write only through SECURITY DEFINER RPCs that
-check `RALLYPOINT_SWARM_SECRET` against a bcrypt hash. The service-role key is
-never needed by agents or the UI.
+check `RALLYPOINT_SWARM_SECRET` against a bcrypt hash. Set the Supabase secret
+key or legacy service-role key only when running the connect command.
 
 ## Database (`registry/rallypoint/swarm/schema.sql`)
 
@@ -110,21 +111,22 @@ RPCs (execute granted to `anon, authenticated`; all check the secret first):
 
 Admin only (no grant to anon or authenticated; granted to `service_role`):
 - `swarm_set_secret(p_secret text)`: at least 16 characters. Set once with
-  `rallypoint swarm connect` (which calls it with the service-role key) or in
-  the SQL editor.
+  `rallypoint swarm connect` using a Supabase secret key or legacy service-role
+  key, or in the SQL editor.
 
 ## Connect (`rallypoint swarm connect`)
 
 Part of the npm CLI, not the installed runtime. It prompts for the project
-URL, the publishable key, the service-role key (hidden, used once, never
-saved) and the swarm secret (hidden and typed twice, or generated when left
-empty). It calls `swarm_set_secret` with the service-role key, verifies with
-`swarm_check` and the publishable key, then writes gitignored env files:
+URL, the publishable key or legacy anon key, the Supabase secret key or
+legacy service-role key (hidden, used once, never saved) and the swarm secret
+(hidden and typed twice, or generated when left empty). It calls
+`swarm_set_secret` with the admin key, verifies with `swarm_check` and the
+publishable or legacy anon key, then writes gitignored env files:
 `.rallypoint/swarm/.env.local` (URL, key, secret) for agents, and the
 dashboard's `.env.local` (`NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL`,
 `NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY`, `RALLYPOINT_GITHUB_REPO`; never the
 secret). Flags: `--url`, `--key`, `--generate`, `--no-db`;
-`RALLYPOINT_SUPABASE_SERVICE_KEY` skips the service-key prompt. The runtime
+`RALLYPOINT_SUPABASE_SERVICE_KEY` skips the admin key prompt. The runtime
 loads `.rallypoint/swarm/.env.local` at start; variables already in the
 environment win.
 

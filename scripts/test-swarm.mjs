@@ -21,6 +21,7 @@ const lib = (name) => import(pathToFileURL(resolve(root, "registry/rallypoint/sw
 
 const { computeQueues, pickRole, referencedIssues } = await lib("roles.mjs");
 const { parseScore, compareScores, referee, validateMeasure } = await lib("referee.mjs");
+const { createMemory } = await lib("memory.mjs");
 const { parseSwarmConfig, allTargets } = await lib("config.mjs");
 const { renderUiConfig, uiConfigFrom } = await lib("ui-config.mjs");
 const { dispatchCodexCloud } = await lib("codex-cloud.mjs");
@@ -40,6 +41,31 @@ const test = async (name, fn) => {
 // ---------------------------------------------------------------------------
 // pure modules
 // ---------------------------------------------------------------------------
+
+const publishableKey = "sb_publishable_test";
+const adminKey = "sb_secret_test";
+const fakeJwt = (role) => `${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url")}.${Buffer.from(JSON.stringify({ role })).toString("base64url")}.test`;
+const legacyAnonKey = fakeJwt("anon");
+const legacyAdminKey = fakeJwt("service_role");
+const userToken = fakeJwt("authenticated");
+
+await test("memory uses apikey for opaque keys and bearer auth for legacy JWTs", async () => {
+  for (const key of [publishableKey, adminKey, legacyAnonKey, legacyAdminKey]) {
+    const calls = [];
+    const fetchImpl = async (_url, init) => {
+      calls.push(init.headers);
+      return Response.json([]);
+    };
+    const memory = createMemory({ url: "https://local.test", key, fetchImpl });
+    await memory.select("swarm_settings");
+    await memory.schemaVersion();
+    assert.equal(calls.length, 2);
+    for (const headers of calls) {
+      assert.equal(headers.apikey, key);
+      assert.equal(headers.Authorization, key.startsWith("sb_") ? undefined : `Bearer ${key}`);
+    }
+  }
+});
 
 const cloudUrl = "https://chatgpt.com/codex/tasks/task_i_test";
 
@@ -432,7 +458,8 @@ if (process.features.typescript) {
     `data:text/javascript,${encodeURIComponent(`
       export async function resolve(specifier, context, next) {
         if (specifier === "next/headers" && context.parentURL?.includes("/swarm/_lib/")) {
-          return { url: "data:text/javascript,export const cookies = async () => globalThis.sessionCookies;", shortCircuit: true };
+          const stub = 'export const cookies = async () => globalThis.sessionCookies ?? ({ get: (name) => ({ value: name === "rp-swarm-token" ? process.env.RP_TEST_SUPABASE_TOKEN : undefined }) });';
+          return { url: "data:text/javascript," + encodeURIComponent(stub), shortCircuit: true };
         }
         if (specifier === "../swarm.config" && context.parentURL?.endsWith("/_lib/session.ts")) {
           return { url: "data:text/javascript,export const swarmConfig = { sessionMaxAgeSeconds: 86400 };", shortCircuit: true };
@@ -450,6 +477,54 @@ if (process.features.typescript) {
   const { toSwarmInput, OTHER_SECTOR, LIVE_WINDOW_MS, isLiveSession } = await ui("_lib/fleet-graph.ts");
   const { buildSwarmGraph } = await ui("_graph/model.ts");
   const { planReplay } = await ui("_graph/replay.ts");
+
+  await test("dashboard keeps privileged keys out and sends only JWTs as bearer tokens", async () => {
+    const { ENV_URL, ENV_KEY, readSupabaseEnv, selectRows, countRows, revokeSession, passwordSignIn, sendMagicLink } = await ui("_lib/supabase.ts");
+    const tokenEnv = "RP_TEST_SUPABASE_TOKEN";
+    const oldEnv = new Map([ENV_URL, ENV_KEY, tokenEnv].map((name) => [name, process.env[name]]));
+    const originalFetch = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, headers: new Headers(init.headers) });
+      return init.method === "HEAD"
+        ? new Response(null, { headers: { "content-range": "0-0/1" } })
+        : Response.json(url.includes("/token?") ? { access_token: userToken, refresh_token: "refresh-token" } : []);
+    };
+    try {
+      process.env[ENV_URL] = "https://local.test";
+      for (const key of [adminKey, legacyAdminKey]) {
+        process.env[ENV_KEY] = key;
+        assert.deepEqual(readSupabaseEnv(), { env: null, missing: [ENV_KEY] });
+        assert.equal((await selectRows("swarm_settings")).ok, false);
+        assert.equal((await passwordSignIn("swarm@example.test", "example")).ok, false);
+      }
+      assert.equal(calls.length, 0);
+      process.env[ENV_KEY] = publishableKey;
+      process.env[tokenEnv] = publishableKey;
+      assert.equal((await selectRows("swarm_settings")).ok, true);
+      assert.equal(calls.at(-1).headers.get("apikey"), publishableKey);
+      assert.equal(calls.at(-1).headers.get("authorization"), null);
+      assert.equal(calls.length, 1);
+      process.env[tokenEnv] = userToken;
+      assert.deepEqual(await countRows("swarm_settings"), { ok: true, data: 1 });
+      assert.equal(calls.at(-1).headers.get("authorization"), `Bearer ${userToken}`);
+      await revokeSession(userToken);
+      assert.equal(calls.at(-1).headers.get("authorization"), `Bearer ${userToken}`);
+      assert.equal((await passwordSignIn("swarm@example.test", "example")).ok, true);
+      assert.equal(calls.at(-1).headers.get("authorization"), null);
+      assert.equal((await sendMagicLink("swarm@example.test", "https://local.test", "challenge")).ok, true);
+      assert.equal(calls.at(-1).headers.get("authorization"), null);
+      process.env[ENV_KEY] = legacyAnonKey;
+      assert.equal((await selectRows("swarm_settings", { anon: true })).ok, true);
+      assert.equal(calls.at(-1).headers.get("authorization"), `Bearer ${legacyAnonKey}`);
+    } finally {
+      globalThis.fetch = originalFetch;
+      for (const [name, value] of oldEnv) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
 
   const NOW = Date.parse("2026-11-26T12:00:00Z");
   const ago = (hours) => new Date(NOW - hours * 3_600_000).toISOString();
@@ -1000,12 +1075,17 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(JSON.stringify(data));
   };
-  if (req.headers.apikey === "service-key" && url.pathname === "/rest/v1/rpc/swarm_set_secret") {
+  const key = req.headers.apikey;
+  if ([publishableKey, adminKey, legacyAnonKey, legacyAdminKey].includes(key)) {
+    const expected = key.startsWith("sb_") ? undefined : `Bearer ${key}`;
+    if (req.headers.authorization !== expected) return send(401, { message: "wrong authorization header" });
+  }
+  if (["service-key", adminKey, legacyAdminKey].includes(key) && url.pathname === "/rest/v1/rpc/swarm_set_secret") {
     if (String(body.p_secret ?? "").length < 16) return send(400, { message: "the swarm secret must be at least 16 characters" });
     secretsSet.push(body.p_secret);
     return send(200, null);
   }
-  if (req.headers.apikey !== "anon-key") return send(401, { message: "no apikey" });
+  if (!["anon-key", publishableKey, legacyAnonKey].includes(key)) return send(401, { message: "no apikey" });
   const path = url.pathname.replace("/rest/v1/", "");
   if (path.startsWith("rpc/")) {
     const fn = path.slice(4);
@@ -1535,6 +1615,29 @@ process.stdin.on("end", () => {
     const withoutEnv = { RALLYPOINT_SUPABASE_URL: undefined, RALLYPOINT_SUPABASE_KEY: undefined, RALLYPOINT_SWARM_SECRET: undefined };
     const doctor = await rp(["swarm", "doctor", "--json"], { extraEnv: withoutEnv, expect: null });
     assert.match(doctor, /set \(agents only\)/);
+
+    for (const elevatedKey of [adminKey, legacyAdminKey]) {
+      const rejected = await rp(["swarm", "connect", "--url", memoryUrl, "--key", elevatedKey], { expect: 1 });
+      assert.match(rejected, /use a publishable key or legacy anon key/);
+      assert.ok(!rejected.includes(elevatedKey));
+    }
+    assert.deepEqual(secretsSet, [SECRET]);
+    assert.equal(await readFile(resolve(fixture, "swarm-ui/.env.local"), "utf8"), uiEnv);
+
+    for (const [key, serviceKey] of [[publishableKey, adminKey], [legacyAnonKey, legacyAdminKey]]) {
+      const result = await rp(["swarm", "connect", "--url", memoryUrl, "--key", key], {
+        extraEnv: { RALLYPOINT_SUPABASE_SERVICE_KEY: serviceKey },
+        input: `${SECRET}\n`,
+      });
+      assert.ok(!result.includes(serviceKey));
+      const savedAgent = await readFile(resolve(fixture, ".rallypoint/swarm/.env.local"), "utf8");
+      const savedUi = await readFile(resolve(fixture, "swarm-ui/.env.local"), "utf8");
+      assert.ok(savedAgent.includes(`RALLYPOINT_SUPABASE_KEY=${key}\n`));
+      assert.ok(savedUi.includes(`NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY=${key}\n`));
+      assert.ok(!savedAgent.includes(serviceKey));
+      assert.ok(!savedUi.includes(serviceKey));
+    }
+    assert.deepEqual(secretsSet, [SECRET, SECRET, SECRET]);
 
     await rm(resolve(fixture, "swarm-ui"), { recursive: true, force: true });
   });

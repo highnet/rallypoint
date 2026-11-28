@@ -6,6 +6,7 @@
 
 import { execFileSync } from "node:child_process";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 // What a GitHub credential looks like: the `gh*_` prefixed tokens GitHub issues
 // today, the newer fine-grained form, or a classic 40-character hex PAT.
@@ -64,14 +65,18 @@ export const repositoryFrom = ({ env = process.env, remote } = {}) => {
  * @returns {(call: { method: string, path: string, body?: unknown }) => { status: number, body: unknown, nextPath?: string | null }}
  */
 export const syncRequest = ({ token, baseUrl, timeoutMs = 30_000 } = {}) => {
-  const runner = new URL("./fetch-once.mjs", import.meta.url).pathname;
+  // `fileURLToPath`, not `.pathname`: the latter keeps `%20` for a space and
+  // yields `/C:/…` on Windows, and either way the child cannot be found.
+  const runner = fileURLToPath(new URL("./fetch-once.mjs", import.meta.url));
 
   return (call) => {
     try {
       const output = execFileSync(process.execPath, [runner], {
         input: JSON.stringify({
           ...call,
-          baseUrl,
+          // GitHub Enterprise, or a test's stub server. Unset means
+          // api.github.com (see fetch-once.mjs).
+          baseUrl: baseUrl ?? (process.env.RALLYPOINT_GITHUB_API_URL || undefined),
           token: token ?? credential(),
         }),
         encoding: "utf8",

@@ -15,6 +15,8 @@
 --   * GitHub owns the work (issues, claims, pull requests, reviews, merges).
 --     This database owns the memory: sessions, progress, retros, messages,
 --     referee results, shipped versions, buried ideas, concepts.
+--   * The memory tables are in the supabase_realtime publication, so the
+--     dashboard updates live. Realtime honours the same RLS (see "Realtime").
 --   * Everyone allowed to read reads through RLS (public, or signed-in when
 --     visibility is "private"). Nobody writes through tables: there are no
 --     insert/update/delete policies.
@@ -186,8 +188,11 @@ on conflict (key) do nothing;
 -- Read access
 -- ---------------------------------------------------------------------------
 
+-- search_path is pinned on every function, including these two that touch no
+-- table, so Supabase's security advisor (function_search_path_mutable) has
+-- nothing to report on a fresh project.
 create or replace function public.swarm_schema_version()
-returns int language sql immutable as $$ select 1 $$;
+returns int language sql immutable set search_path = '' as $$ select 1 $$;
 
 create or replace function public.swarm_can_read()
 returns boolean
@@ -268,7 +273,7 @@ left join lateral (
   limit 1
 ) p on true
 where s.status = 'working'
-  and s.last_seen_at > now() - interval '2 hours'
+  and s.last_seen_at > now() - interval '10 minutes'
 order by s.last_seen_at desc;
 
 -- "Claim to close" is measured on worker sessions: from the session opening
@@ -286,7 +291,7 @@ with
       (select count(*) from public.swarm_sessions) as sessions,
       (select count(*) from public.swarm_progress) as progress,
       (select count(*) from public.swarm_sessions
-         where status = 'working' and last_seen_at > now() - interval '2 hours') as working
+         where status = 'working' and last_seen_at > now() - interval '10 minutes') as working
   )
 select
   coalesce((select value #>> '{}' from public.swarm_settings where key = 'protocol_version'), 'p1')
@@ -298,7 +303,7 @@ select
   (select round((percentile_cont(0.5) within group (
        order by extract(epoch from (ended_at - started_at)) / 60.0))::numeric, 1)
      from public.swarm_sessions
-     where role = 'worker' and ended_at is not null) as median_claim_to_close_minutes,
+     where role = 'worker' and status = 'ended' and ended_at is not null) as median_claim_to_close_minutes,
   case when c.sessions = 0 then null
        else round(c.progress::numeric / c.sessions, 2) end as progress_per_session,
   (select count(*) from public.swarm_retros r, last_change l
@@ -307,6 +312,81 @@ select
 from counts c;
 
 grant select on public.swarm_fleet, public.swarm_metrics to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Realtime (live dashboard)
+-- ---------------------------------------------------------------------------
+
+-- >>> realtime (kept identical in schema.sql and realtime.sql; scripts/test-swarm.mjs checks)
+--
+-- The dashboard subscribes to changes on these tables and re-renders the page
+-- it shows, so it updates without a reload. It never reads the change payload:
+-- every page re-reads through PostgREST, which stays the source of truth.
+--
+-- Privacy: Realtime applies the tables' RLS to postgres_changes, per
+-- subscriber, with the subscriber's own token. The `swarm_read` policy above
+-- therefore decides who hears a change exactly as it decides who reads the
+-- row: in private mode only signed-in readers on the allow-list receive
+-- events and the anon key receives none. swarm_secret, swarm_readers and
+-- swarm_settings are never published.
+--
+-- Idempotent, and safe off Supabase: `alter publication ... add table` errors
+-- when the table is already a member (or the publication is FOR ALL TABLES),
+-- and plain Postgres has no supabase_realtime publication, so both are
+-- checked first. Without the publication the dashboard polls once a minute.
+
+create or replace function public.swarm_realtime_wanted()
+returns text[] language sql immutable set search_path = '' as $$
+  select array[
+    'swarm_sessions', 'swarm_progress', 'swarm_retros', 'swarm_messages',
+    'swarm_results', 'swarm_versions', 'swarm_buried', 'swarm_concepts',
+    'swarm_concept_trials', 'swarm_protocol_changes'
+  ]
+$$;
+
+-- What `swarm doctor` asks: is the publication there, and which of the
+-- wanted tables are not in it yet. Reveals table names only.
+create or replace function public.swarm_realtime_status()
+returns jsonb
+language sql
+stable
+set search_path = public, pg_catalog
+as $$
+  select jsonb_build_object(
+    'publication', exists (select 1 from pg_publication where pubname = 'supabase_realtime'),
+    'missing', coalesce((
+      select jsonb_agg(t order by t)
+      from unnest(public.swarm_realtime_wanted()) t
+      where not exists (
+        select 1 from pg_publication_tables p
+        where p.pubname = 'supabase_realtime' and p.schemaname = 'public' and p.tablename = t
+      )
+    ), '[]'::jsonb)
+  )
+$$;
+
+do $$
+declare
+  t text;
+begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    raise notice 'no supabase_realtime publication here: skipping (the swarm dashboard will poll instead)';
+    return;
+  end if;
+  foreach t in array public.swarm_realtime_wanted() loop
+    if not exists (
+      select 1 from pg_publication_tables p
+      where p.pubname = 'supabase_realtime' and p.schemaname = 'public' and p.tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end;
+$$;
+
+grant execute on function public.swarm_realtime_wanted() to anon, authenticated;
+grant execute on function public.swarm_realtime_status() to anon, authenticated;
+-- <<< realtime
 
 -- ---------------------------------------------------------------------------
 -- Writes (agents only, via the swarm secret)
@@ -349,10 +429,58 @@ begin
 end;
 $$;
 
+-- Heartbeats never revive an ended or swept session. Both writes test the
+-- current row in the UPDATE, so a sweep racing a heartbeat cannot overwrite
+-- a recently refreshed session.
+create or replace function public.swarm_heartbeat(p_secret text, p_session uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.swarm_assert_secret(p_secret);
+  update public.swarm_sessions
+    set last_seen_at = greatest(last_seen_at, now())
+    where id = p_session and status = 'working';
+  return found;
+end;
+$$;
+
+create or replace function public.swarm_sweep(p_secret text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  swept integer;
+begin
+  perform public.swarm_assert_secret(p_secret);
+  update public.swarm_sessions
+    set status = 'abandoned', ended_at = last_seen_at
+    where status = 'working' and last_seen_at <= now() - interval '10 minutes';
+  get diagnostics swept = row_count;
+  return swept;
+end;
+$$;
+
+-- Leave the original schema version available to older CLIs.
+create or replace function public.swarm_heartbeat_ready()
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(has_function_privilege(to_regprocedure('public.swarm_heartbeat(text,uuid)'), 'EXECUTE'), false)
+     and coalesce(has_function_privilege(to_regprocedure('public.swarm_sweep(text)'), 'EXECUTE'), false)
+$$;
+
 create or replace function public.swarm_writable(p_table text)
 returns boolean
 language sql
 immutable
+set search_path = ''
 as $$
   select p_table = any (array[
     'swarm_sessions', 'swarm_progress', 'swarm_retros', 'swarm_messages',
@@ -551,6 +679,12 @@ revoke all on function public.swarm_set_secret(text) from public, anon, authenti
 -- once to set the secret over the API instead of the SQL editor.
 grant execute on function public.swarm_set_secret(text) to service_role;
 revoke all on function public.swarm_assert_secret(text) from public, anon, authenticated;
+revoke all on function public.swarm_heartbeat_ready() from public;
+grant execute on function public.swarm_heartbeat_ready() to anon, authenticated;
+revoke all on function public.swarm_heartbeat(text, uuid) from public;
+revoke all on function public.swarm_sweep(text) from public;
+grant execute on function public.swarm_heartbeat(text, uuid) to anon, authenticated;
+grant execute on function public.swarm_sweep(text) to anon, authenticated;
 revoke all on function public.swarm_write(text, text, jsonb) from public;
 revoke all on function public.swarm_update(text, text, text, jsonb) from public;
 revoke all on function public.swarm_set_setting(text, text, jsonb) from public;

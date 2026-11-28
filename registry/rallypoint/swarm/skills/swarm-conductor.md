@@ -12,6 +12,29 @@ There are three layers, and only the middle one writes:
 2. **Role session**: one role on one target, then it ends.
 3. **Subagents**: research, prototypes and second reads inside one role.
 
+## Runtime setup
+
+Choose one runtime for the run. Each runtime starts one separate role
+session and uses the same lease, slot, budget and retro checks below.
+
+- **Claude Code local**. Sign in with `claude auth login` and run
+  `swarm doctor --runtime claude-local`. Dispatch with
+  `swarm dispatch --runtime claude-local --prompt '<role prompt>'`.
+- **Claude Code cloud**. Enable the Claude remote-session tools and run
+  `swarm doctor` in the remote checkout. Start each role with a fresh
+  remote session.
+- **Codex local**. Run `codex login` and
+  `swarm doctor --runtime codex-local`. Dispatch with
+  `swarm dispatch --runtime codex-local --prompt '<role prompt>'`.
+- **Codex cloud**. Set `RALLYPOINT_CODEX_CLOUD_ENV` or pass `--env` and run
+  `swarm doctor --runtime codex-cloud` (pass `--env` to doctor as well
+  when using an explicit environment). Dispatch with
+  `swarm dispatch --runtime codex-cloud --branch <branch> --prompt '<role prompt>'`.
+  If `codex cloud exec` cannot see an environment created under Settings →
+  Codex Cloud ([openai/codex#50182](https://github.com/openai/codex/issues/50182)),
+  open a separate task in the Codex Cloud UI with the same role prompt and
+  track it until it finishes.
+
 ## Each tick
 
 1. Run `swarm status`. It gives the queues per role and per target, the live
@@ -43,22 +66,31 @@ There are three layers, and only the middle one writes:
 
    A lease refused because someone holds it means skip that job. Any other
    refusal (a usage error, an unreadable source) means stop and escalate.
-5. Start **one separate session per dispatch** (in Claude Code, the
-   remote-session tools; elsewhere, a new agent process). You already chose
+5. Start **one separate session per dispatch** using the selected runtime.
+   When `RALLYPOINT_CODEX_CLOUD_ENV` is set and no runtime was selected,
+   `swarm dispatch` defaults to Codex Cloud. Local commands stream in the
+   foreground and report the role process's exit code. Dispatch exits with
+   `1` for any nonzero child exit. Reserve the slot
+   from dispatch through completion. On local timeout or uncertain Cloud
+   submission or status, inspect the role before retrying. You already chose
    its role, target and job, so the session names them when it opens and
    skips `swarm next`. Use this prompt, filled in; keep `--pr` for a merger,
    fixer or reviewer, `--issue` when you chose the issue, and drop
    `--target` when the job has none:
 
    > Repository: <owner/repo> (default branch <branch>).
-   > Run a swarm agent. Follow .claude/skills/swarm-agent/SKILL.md exactly.
+   > Read .rallypoint/swarm/skills/swarm-agent.md and follow it.
    > You are dispatched as the <role> for target <target>, on <PR #N | issue #N>.
    > Open your session with `swarm prepare --agent <a unique agent id> --role <role> --target <target> --pr <N>`
-   > and do not run `swarm next`. Do that one role, log progress, leave a retro.
+   > and do not run `swarm next`. Do that one role, log progress, leave a retro and report the session ID.
 
    A worker gets no `--issue`: `claim.mjs` picks the issue and records it on
    the session itself. Without `--role`, nothing tells the swarm's memory
    what the session is doing, and the fleet and roles views stay empty.
+   Verify the retro with `swarm retros --session <session ID> --limit 1 --json`
+   before reusing the slot. If the role could not open a session, inspect
+   its output for its doctor failure. If a hosted task is still running or
+   its status is uncertain, keep its slot reserved.
 
 6. Count every dispatch against `budget`. At the budget, stop dispatching and
    say so.

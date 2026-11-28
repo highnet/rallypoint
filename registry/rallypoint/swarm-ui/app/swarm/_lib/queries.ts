@@ -1,7 +1,11 @@
+import { connection } from "next/server";
 import { cache } from "react";
 
 import { swarmConfig } from "../swarm.config";
+import type { SwarmInput } from "../_graph/model";
 import type { MeasureMode, SwarmTarget } from "./config-types";
+import { fleetLabelSector, LIVE_WINDOW_MS, toSwarmInput } from "./fleet-graph";
+import { word } from "./format";
 import {
   deliveryOf,
   githubRepoUrl,
@@ -10,13 +14,18 @@ import {
   listDirectory,
   listItems,
   readFile,
+  readPullPaths,
+  FLEET_PATH_PULL_LIMIT,
+  readDefaultBranch,
   readGithubRepo,
   targetsOf,
   type Delivery,
+  type GithubFailure,
   type GithubItem,
   type LaneId,
   type RepoEntry,
 } from "./github";
+import { expiryOf, hasRefreshSession } from "./session";
 import {
   countRows,
   isAuthError,
@@ -27,13 +36,13 @@ import {
   type ReadError,
   type ReadResult,
 } from "./supabase";
+import { buildThreads, filterThreads, type ThreadFilter } from "./threads";
 import type {
   BuriedRow,
   ConceptRow,
   ConceptTrialRow,
   FleetRow,
   GoalSetting,
-  MessageKind,
   MessageRow,
   MetricsRow,
   ProgressRow,
@@ -55,6 +64,7 @@ import type {
 /* ───────────────────────── Connection state ───────────────────────── */
 
 export type SwarmContext =
+  | { state: "recover" }
   | { state: "unconfigured"; missing: string[] }
   | { state: "unreachable"; message: string }
   | { state: "no-schema"; message: string }
@@ -79,15 +89,26 @@ function foldSettings(rows: SettingRow[]): SwarmSettings {
  * Whether memory can be read, once per request. Private swarms hide even
  * `swarm_settings` from the anon key, so an empty settings read without a
  * session means "private, or `swarm init` has not run yet".
+ *
+ * Every page starts here, so this is where a page becomes request-time.
+ * `connection()` waits for a real request before the environment is read:
+ * without it, a build with no Supabase variables would prerender "Not
+ * connected yet" for good. It works with Cache Components on or off, and is
+ * why no page exports `dynamic`. Each page renders inside `loading.tsx`'s
+ * Suspense boundary, so the layout's static shell can still be prerendered.
  */
 export const getSwarmContext = cache(async (): Promise<SwarmContext> => {
+  await connection();
   const { env, missing } = readSupabaseEnv();
   if (!env) return { state: "unconfigured", missing };
 
   const token = await readSessionToken();
+  const refreshable = await hasRefreshSession();
+  if (refreshable && expiryOf(token) <= Date.now()) return { state: "recover" };
   let read = await selectRows("swarm_settings", { select: "key,value" });
   let expired = false;
   if (!read.ok && token && isAuthError(read.error)) {
+    if (refreshable) return { state: "recover" };
     // The session token was refused (expired). Fall back to the anon key.
     expired = true;
     read = await selectRows("swarm_settings", { select: "key,value", anon: true });
@@ -99,7 +120,9 @@ export const getSwarmContext = cache(async (): Promise<SwarmContext> => {
     if (isAuthError(read.error)) return { state: "locked", signedIn, expired };
     return { state: "unreachable", message: read.error.message };
   }
-  if (read.data.length === 0 && !signedIn) return { state: "locked", signedIn, expired };
+  // Signed in but nothing readable: not on the `swarm_readers` allowlist, or
+  // `swarm init` has not stored settings yet. Say so instead of empty pages.
+  if (read.data.length === 0) return { state: "locked", signedIn, expired };
   const settings = foldSettings(read.data);
   if (settings.visibility === "private" && !signedIn) {
     return { state: "locked", signedIn, expired };
@@ -108,7 +131,7 @@ export const getSwarmContext = cache(async (): Promise<SwarmContext> => {
 });
 
 export async function isSignedIn(): Promise<boolean> {
-  return Boolean(await readSessionToken());
+  return expiryOf(await readSessionToken()) > Date.now();
 }
 
 /* ───────────────────────── Helpers ───────────────────────── */
@@ -147,7 +170,7 @@ export function findTarget(id: string): SwarmTarget | null {
 
 export type GithubState =
   | { ok: true; items: GithubItem[]; truncated: boolean }
-  | { ok: false; reason: "no-repo" | "error"; message: string };
+  | GithubFailure;
 
 const getGithubItems = cache(async (): Promise<GithubState> => {
   const read = await listItems();
@@ -172,10 +195,12 @@ export type ProgressData = {
   github: GithubState | null;
   delivery: Delivery | null;
   deliveryByTarget: TargetDelivery[];
-  /** Working sessions seen in the last two hours, newest first. */
+  /** Working sessions seen in the last ten minutes, newest first. */
   fleet: FleetRow[];
   /** The newest buried idea, for the "latest" line. */
   lastBuried: BuriedRow | null;
+  /** When memory was read (ms since the epoch); charts run up to it. */
+  readAt: number;
   errors: Errors;
 };
 
@@ -230,6 +255,7 @@ export async function getProgress(settings: SwarmSettings): Promise<ProgressData
     deliveryByTarget,
     fleet: take(fleet, [], errors),
     lastBuried: first(buried, errors),
+    readAt: Date.now(),
     errors,
   };
 }
@@ -325,6 +351,8 @@ export type TargetDetail = {
   openIssues: GithubItem[];
   delivery: Delivery | null;
   github: GithubState;
+  /** When memory was read (ms since the epoch); charts run up to it. */
+  readAt: number;
   errors: Errors;
 };
 
@@ -355,6 +383,7 @@ export async function getTarget(id: string): Promise<TargetDetail | null> {
       : [],
     delivery: github.ok ? deliveryOf(github.items, id) : null,
     github,
+    readAt: Date.now(),
     errors,
   };
 }
@@ -406,17 +435,102 @@ export async function getFleet(): Promise<{ fleet: FleetRow[]; errors: Errors }>
   return { fleet, errors };
 }
 
+/* ───────────────────────── Fleet graph ───────────────────────── */
+
+export type FleetGraphData = {
+  input: SwarmInput;
+  /** Why the graph shows memory only, when GitHub could not be read. */
+  githubNote: string | null;
+  delivery: Delivery | null;
+  errors: Errors;
+};
+
+/**
+ * Everything the fleet graph draws, as its `SwarmInput` (see
+ * `_lib/fleet-graph.ts` for the mapping). Reads the history the replay plays
+ * back: recent sessions, progress notes, referee results, shipped versions,
+ * buried ideas and protocol changes, plus GitHub's issues and pull requests.
+ * Any read may fail; the graph then draws what the others returned.
+ */
+export async function getFleetGraph(): Promise<FleetGraphData> {
+  const errors: Errors = [];
+  const [sessions, progress, results, versions, buried, changes, github, defaultBranch] = await Promise.all([
+    selectRows("swarm_sessions", { order: "started_at.desc", limit: 500 }),
+    selectRows("swarm_progress", { order: "created_at.desc", limit: 1000 }),
+    selectRows("swarm_results", { order: "created_at.desc", limit: 500 }),
+    selectRows("swarm_versions", { order: "created_at.desc", limit: 500 }),
+    selectRows("swarm_buried", { order: "created_at.desc", limit: 300 }),
+    selectRows("swarm_protocol_changes", { order: "created_at.desc", limit: 200 }),
+    getGithubItems(),
+    swarmConfig.integrationBranch ? Promise.resolve(null) : readDefaultBranch(),
+  ]);
+  const sessionRows = take(sessions, [], errors);
+  const resultRows = take(results, [], errors);
+  const versionRows = take(versions, [], errors);
+  const buriedRows = take(buried, [], errors);
+  const targets = resolveTargets([
+    ...sessionRows.map((row) => row.target),
+    ...resultRows.map((row) => row.target),
+    ...versionRows.map((row) => row.target),
+    ...buriedRows.map((row) => row.target),
+  ]);
+  const fleetSectors = swarmConfig.fleetSectors ?? [];
+  const changedPaths = new Map<number, string[]>();
+  let missingPaths = false;
+  const repo = readGithubRepo();
+  if (github.ok && repo && fleetSectors.some((sector) => sector.match.paths?.length)) {
+    const targetIds = new Set([...targets, ...fleetSectors].map((sector) => sector.id));
+    const labeled = new Set(github.items.filter((item) => fleetLabelSector(item, targetIds, fleetSectors)).map((item) => item.number));
+    const unlabeledIssues = new Set(github.items.filter((item) => !item.isPullRequest && !labeled.has(item.number)).map((item) => item.number));
+    const prs = github.items.filter((item) =>
+      item.isPullRequest && (item.state === "open" || item.mergedAt) &&
+      !labeled.has(item.number) && (!item.closes.some((number) => labeled.has(number)) || item.closes.some((number) => unlabeledIssues.has(number))),
+    );
+    const batch = prs.slice(0, FLEET_PATH_PULL_LIMIT);
+    const files = await Promise.all(batch.map((pr) => readPullPaths(repo, pr.number)));
+    files.forEach((result, index) => {
+      if (result) changedPaths.set(batch[index]!.number, result.paths);
+    });
+    missingPaths = changedPaths.size !== prs.length || files.some((result) => result?.truncated);
+  }
+  const input = toSwarmInput({
+    now: Date.now(),
+    integrationBranch: swarmConfig.integrationBranch || defaultBranch || "main",
+    branchPrefix: swarmConfig.branchPrefix,
+    targets,
+    fleetSectors,
+    changedPaths,
+    sessions: sessionRows,
+    progress: take(progress, [], errors),
+    results: resultRows,
+    versions: versionRows,
+    buried: buriedRows,
+    protocolChanges: take(changes, [], errors),
+    github: github.ok ? github.items : null,
+    shippedUnit: word("shipped"),
+  });
+  const githubNote = github.ok
+    ? [
+        github.truncated ? "Progress covers the GitHub items returned by the recent-item limit." : null,
+        missingPaths ? "Changed paths were unavailable for some pull requests." : null,
+      ].filter(Boolean).join(" ") || null
+    : `GitHub is unavailable. ${github.message}`;
+  return { input, githubNote, delivery: github.ok ? deliveryOf(github.items) : null, errors };
+}
+
 /* ───────────────────────── Sessions ───────────────────────── */
 
 export type SessionWithMemory = SessionRow & { retros: RetroRow[]; progress: ProgressRow[] };
 
-export async function getSessions(status?: SessionRow["status"]) {
+export async function getSessions(status?: SessionRow["status"] | "silent", now = Date.now()) {
   const errors: Errors = [];
   const sessions = take(
     await selectRows("swarm_sessions", {
       order: "started_at.desc",
       limit: 50,
-      filters: status ? { status: `eq.${status}` } : {},
+      filters: !status ? {} : status === "working" || status === "silent"
+        ? { status: "eq.working", last_seen_at: `${status === "working" ? "gt" : "lte"}.${new Date(now - LIVE_WINDOW_MS).toISOString()}` }
+        : { status: `eq.${status}` },
     }),
     [],
     errors,
@@ -498,30 +612,94 @@ export async function getBoard(filter: { kind?: BoardKind; target?: string }) {
 
 /* ───────────────────────── Messages ───────────────────────── */
 
-export type Thread = { root: MessageRow; replies: MessageRow[]; lastAt: string };
+export type { Thread } from "./threads";
 
-export async function getThreads(kind?: MessageKind) {
+/** How many messages the board reads: the newest, so a long history never hides today's threads. */
+const MESSAGE_PAGE = 1000;
+
+/** Session id → role, for the sessions that posted these messages. */
+async function rolesOf(messages: MessageRow[], errors: Errors): Promise<Record<string, string>> {
+  const ids = [...new Set(messages.map((message) => message.session_id).filter((id): id is string => Boolean(id)))];
+  const chunks: string[][] = [];
+  for (let index = 0; index < ids.length; index += 100) chunks.push(ids.slice(index, index + 100));
+  const reads = await Promise.all(
+    chunks.map((chunk) => selectRows("swarm_sessions", { filters: { id: `in.(${chunk.join(",")})` }, limit: chunk.length })),
+  );
+  const roles: Record<string, string> = {};
+  for (const read of reads) for (const session of take(read, [], errors)) if (session.role) roles[session.id] = session.role;
+  return roles;
+}
+
+export async function getThreads(filter: ThreadFilter = {}) {
   const errors: Errors = [];
-  const messages = take(await selectRows("swarm_messages", { order: "created_at.asc", limit: 500 }), [], errors);
-  const byId = new Map<number, Thread>();
-  const threads: Thread[] = [];
-  for (const message of messages) {
-    const parent = message.thread_id !== null ? byId.get(message.thread_id) : undefined;
-    if (parent) {
-      parent.replies.push(message);
-      parent.lastAt = message.created_at;
-      byId.set(message.id, parent);
-    } else {
-      const thread = { root: message, replies: [], lastAt: message.created_at };
-      threads.push(thread);
-      byId.set(message.id, thread);
+  const messages = take(
+    await selectRows("swarm_messages", { order: "created_at.desc", limit: MESSAGE_PAGE }),
+    [],
+    errors,
+  );
+  const all = buildThreads(messages);
+  const roles = await rolesOf(messages, errors);
+  return {
+    threads: filterThreads(all, filter),
+    all,
+    roles,
+    truncated: messages.length === MESSAGE_PAGE,
+    errors,
+  };
+}
+
+/**
+ * One thread by any of its message ids: walks `thread_id` up to the root,
+ * then reads replies level by level, so a thread older than the board's page
+ * still opens whole. `null` means no such message.
+ */
+export async function getThread(id: string) {
+  if (!/^\d+$/.test(id)) return null;
+  const errors: Errors = [];
+  const found = new Map<number, MessageRow>();
+  let current = first(await selectRows("swarm_messages", { filters: { id: `eq.${id}` }, limit: 1 }), errors);
+  if (!current) return errors.length > 0 ? { thread: null, roles: {}, requested: Number(id), errors } : null;
+  found.set(current.id, current);
+  for (let hop = 0; hop < 20 && current.thread_id !== null && !found.has(current.thread_id); hop += 1) {
+    const parent: MessageRow | null = first(
+      await selectRows("swarm_messages", { filters: { id: `eq.${current.thread_id}` }, limit: 1 }),
+      errors,
+    );
+    if (!parent) break;
+    found.set(parent.id, parent);
+    current = parent;
+  }
+  const rootId = current.id;
+  let frontier = [rootId];
+  for (let depth = 0; depth < 20 && frontier.length > 0; depth += 1) {
+    const children = take(
+      await selectRows("swarm_messages", {
+        filters: { thread_id: `in.(${frontier.join(",")})` },
+        order: "created_at.asc",
+        limit: MESSAGE_PAGE,
+      }),
+      [],
+      errors,
+    );
+    frontier = [];
+    for (const child of children) {
+      if (found.has(child.id)) continue;
+      found.set(child.id, child);
+      frontier.push(child.id);
     }
   }
-  const filtered = kind
-    ? threads.filter((thread) => thread.root.kind === kind || thread.replies.some((reply) => reply.kind === kind))
-    : threads;
-  filtered.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
-  return { threads: filtered, errors };
+  // Later messages on the root's ref decide whether a hand-off was picked up.
+  if (current.ref) {
+    const related = take(
+      await selectRows("swarm_messages", { filters: { ref: `eq.${current.ref}` }, order: "created_at.desc", limit: 200 }),
+      [],
+      errors,
+    );
+    for (const message of related) if (!found.has(message.id)) found.set(message.id, message);
+  }
+  const messages = [...found.values()];
+  const thread = buildThreads(messages).find((entry) => entry.root.id === rootId) ?? null;
+  return { thread, roles: await rolesOf(messages, errors), requested: Number(id), errors };
 }
 
 /* ───────────────────────── Protocol, concepts ───────────────────────── */
@@ -593,7 +771,8 @@ export type SkillFolder = {
   path: string;
   label: string;
   entries: RepoEntry[];
-  error: string | null;
+  /** Set when the folder could not be read; an empty folder has none. */
+  error: GithubFailure | null;
 };
 
 export async function getSkills(selected?: string) {
@@ -604,17 +783,17 @@ export async function getSkills(selected?: string) {
       return {
         ...folder,
         entries: read.ok ? read.data.filter((entry) => entry.type === "file") : [],
-        error: read.ok ? null : read.message,
+        error: read.ok ? null : read,
       };
     }),
   );
-  let file: { path: string; text: string | null; error: string | null } | null = null;
+  let file: { path: string; text: string | null; error: GithubFailure | null } | null = null;
   // Only files the listing returned can be opened, so the query string cannot
   // read anything else in the repository.
   const allowed = folders.flatMap((folder) => folder.entries.map((entry) => entry.path));
   if (selected && allowed.includes(selected)) {
     const read = await readFile(selected);
-    file = { path: selected, text: read.ok ? read.data : null, error: read.ok ? null : read.message };
+    file = { path: selected, text: read.ok ? read.data : null, error: read.ok ? null : read };
   }
   return { repo, folders, file };
 }

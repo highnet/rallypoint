@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.13.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.12.0...rallypoint-v0.13.0) (2026-11-28)
+
+
+### Features
+
+* **swarm:** validate native Codex and Claude dispatch ([d514afc](https://github.com/highnet/rallypoint/commit/d514afc78e9b22e53234f367c110519f4d48263d))
+
+
+### Bug Fixes
+
+* **swarm-ui:** renew private reader sessions ([4bbcca4](https://github.com/highnet/rallypoint/commit/4bbcca422624c2e64c9d8268f8d90e02b2777306))
+* **swarm:** record a dispatched session's role, target, issue and PR ([be4e719](https://github.com/highnet/rallypoint/commit/be4e7193fbd562c9903f12c691de641d36276ce8))
+* **swarm:** support current Supabase API keys ([53de1d5](https://github.com/highnet/rallypoint/commit/53de1d52c87c4bbca54ab56d77d357ec771f5a01))
+
 ## [0.12.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.11.0...rallypoint-v0.12.0) (2026-11-28)
 
 

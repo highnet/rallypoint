@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.13.0...rallypoint-v0.14.0) (2026-11-28)
+
+
+### Features
+
+* **swarm:** complete native runtime support and subagent independence ([dd752bb](https://github.com/highnet/rallypoint/commit/dd752bbbc89589ced48fd91329f061bdab6ddab3))
+* **swarm:** complete native runtimes and subagent independence ([34e3fcb](https://github.com/highnet/rallypoint/commit/34e3fcbf4a2461b9f5516f0c687fbf119650dbbd))
+
 ## [0.13.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.12.0...rallypoint-v0.13.0) (2026-11-28)
 
 

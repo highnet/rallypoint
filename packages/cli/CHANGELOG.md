@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.12.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.11.0...rallypoint-v0.12.0) (2026-11-28)
+
+
+### Features
+
+* **swarm-ui:** make the fleet easier to read ([eec9d72](https://github.com/highnet/rallypoint/commit/eec9d729f56be8fe362b4e90d3222530da5b8907))
+* **swarm-ui:** make the fleet easier to read ([a6e6c14](https://github.com/highnet/rallypoint/commit/a6e6c14b8bb247b52f43633431c130be666dc5f6))
+* **swarm:** dispatch local Claude Code and Codex roles ([cee5c4f](https://github.com/highnet/rallypoint/commit/cee5c4fc73bfebac20a0ac440217a83e9473f170))
+* **swarm:** dispatch local Claude Code and Codex roles ([9f47787](https://github.com/highnet/rallypoint/commit/9f47787c8595ca598ee903a39752e049c6feb008))
+
+
+### Bug Fixes
+
+* **swarm-ui:** address fleet review findings ([7a312d2](https://github.com/highnet/rallypoint/commit/7a312d20e04d9c89feaaa90cdb9d20265cd0f20d))
+* **swarm:** address heartbeat review findings ([60db3df](https://github.com/highnet/rallypoint/commit/60db3dfc6a3555abeb9835bd61178e0fad990905))
+* **swarm:** expire silent sessions after ten minutes ([dcf5ebe](https://github.com/highnet/rallypoint/commit/dcf5ebe8a96e8cf42b9ef1ed780a872f600546ee))
+* **swarm:** expire silent sessions after ten minutes ([bba8069](https://github.com/highnet/rallypoint/commit/bba8069a6367f9815d31dfe6d9d48ab958428823))
+* **swarm:** run Claude unattended and report child exit codes ([7fc9170](https://github.com/highnet/rallypoint/commit/7fc9170aeb5a9509667240f175b1eff3e4ff9774))
+
 ## [0.11.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.10.1...rallypoint-v0.11.0) (2026-11-27)
 
 

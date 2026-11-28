@@ -457,9 +457,12 @@ if (process.features.typescript) {
   register(
     `data:text/javascript,${encodeURIComponent(`
       export async function resolve(specifier, context, next) {
-        if (specifier === "next/headers" && context.parentURL?.endsWith("/_lib/supabase.ts")) {
-          const stub = 'export const cookies = async () => ({ get: () => ({value: process.env.RP_TEST_SUPABASE_TOKEN}) });';
+        if (specifier === "next/headers" && context.parentURL?.includes("/swarm/_lib/")) {
+          const stub = 'export const cookies = async () => globalThis.sessionCookies ?? ({ get: (name) => ({ value: name === "rp-swarm-token" ? process.env.RP_TEST_SUPABASE_TOKEN : undefined }) });';
           return { url: "data:text/javascript," + encodeURIComponent(stub), shortCircuit: true };
+        }
+        if (specifier === "../swarm.config" && context.parentURL?.endsWith("/_lib/session.ts")) {
+          return { url: "data:text/javascript,export const swarmConfig = { sessionMaxAgeSeconds: 86400 };", shortCircuit: true };
         }
         try {
           return await next(specifier, context);
@@ -476,7 +479,7 @@ if (process.features.typescript) {
   const { planReplay } = await ui("_graph/replay.ts");
 
   await test("dashboard keeps privileged keys out and sends only JWTs as bearer tokens", async () => {
-    const { ENV_URL, ENV_KEY, readSupabaseEnv, selectRows, countRows, verifyToken, passwordSignIn, sendMagicLink } = await ui("_lib/supabase.ts");
+    const { ENV_URL, ENV_KEY, readSupabaseEnv, selectRows, countRows, revokeSession, passwordSignIn, sendMagicLink } = await ui("_lib/supabase.ts");
     const tokenEnv = "RP_TEST_SUPABASE_TOKEN";
     const oldEnv = new Map([ENV_URL, ENV_KEY, tokenEnv].map((name) => [name, process.env[name]]));
     const originalFetch = globalThis.fetch;
@@ -485,7 +488,7 @@ if (process.features.typescript) {
       calls.push({ url, headers: new Headers(init.headers) });
       return init.method === "HEAD"
         ? new Response(null, { headers: { "content-range": "0-0/1" } })
-        : Response.json(url.includes("/token?") ? { access_token: userToken } : []);
+        : Response.json(url.includes("/token?") ? { access_token: userToken, refresh_token: "refresh-token" } : []);
     };
     try {
       process.env[ENV_URL] = "https://local.test";
@@ -501,16 +504,15 @@ if (process.features.typescript) {
       assert.equal((await selectRows("swarm_settings")).ok, true);
       assert.equal(calls.at(-1).headers.get("apikey"), publishableKey);
       assert.equal(calls.at(-1).headers.get("authorization"), null);
-      assert.equal(await verifyToken(publishableKey), false);
       assert.equal(calls.length, 1);
       process.env[tokenEnv] = userToken;
       assert.deepEqual(await countRows("swarm_settings"), { ok: true, data: 1 });
       assert.equal(calls.at(-1).headers.get("authorization"), `Bearer ${userToken}`);
-      assert.equal(await verifyToken(userToken), true);
+      await revokeSession(userToken);
       assert.equal(calls.at(-1).headers.get("authorization"), `Bearer ${userToken}`);
       assert.equal((await passwordSignIn("swarm@example.test", "example")).ok, true);
       assert.equal(calls.at(-1).headers.get("authorization"), null);
-      assert.equal((await sendMagicLink("swarm@example.test", "https://local.test")).ok, true);
+      assert.equal((await sendMagicLink("swarm@example.test", "https://local.test", "challenge")).ok, true);
       assert.equal(calls.at(-1).headers.get("authorization"), null);
       process.env[ENV_KEY] = legacyAnonKey;
       assert.equal((await selectRows("swarm_settings", { anon: true })).ok, true);
@@ -626,6 +628,83 @@ if (process.features.typescript) {
     assert.deepEqual(memoryOnly.workItems.map((w) => [w.id, w.stage, w.sector]), [["issue-9", "claimed", "main"]], "the one target takes untargeted work");
     assert.deepEqual(memoryOnly.sectors[0].count, { value: 1, unit: "shipped", recent: 1, recentUnit: "today" });
     assert.ok(memoryOnly.events.some((e) => e.id === "version:1"));
+  });
+
+  await test("reader sessions persist, rotate in one exchange, clear on refusal and revoke on sign-out", async () => {
+    const { startReaderSession, ensureReaderSession, endReaderSession, hasRefreshSession, EMAIL_COOKIE, REFRESH_COOKIE } = await ui("_lib/session.ts");
+    const { readSessionToken, SIGNED_OUT_COOKIE, TOKEN_COOKIE } = await ui("_lib/supabase.ts");
+    const originalFetch = globalThis.fetch;
+    const previousEnv = { ...process.env };
+    const jar = new Map();
+    const writes = [];
+    globalThis.sessionCookies = {
+      get: (name) => jar.has(name) ? { value: jar.get(name) } : undefined,
+      set: (name, value, options) => {
+        writes.push({ name, options });
+        if (options.maxAge === 0) jar.delete(name);
+        else jar.set(name, value);
+      },
+    };
+    const jwt = (seconds) => `test.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds })).toString("base64url")}.test`;
+    const calls = [];
+    try {
+      process.env.NODE_ENV = "production";
+      process.env.NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL = "https://auth.test";
+      process.env.NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY = "publishable";
+      globalThis.fetch = async (url, request) => {
+        calls.push({ url: String(url), request });
+        if (String(url).includes("/logout")) return new Response(null, { status: 204 });
+        assert.match(String(url), /grant_type=refresh_token/);
+        const { refresh_token: refresh } = JSON.parse(request.body);
+        return refresh === "revoked"
+          ? Response.json({ message: "refresh refused" }, { status: 400 })
+          : Response.json({ access_token: jwt(3600), refresh_token: "rotated" });
+      };
+      await startReaderSession({ token: jwt(70), refreshToken: "initial" }, "reader@example.org");
+      for (const name of [TOKEN_COOKIE, REFRESH_COOKIE]) {
+        const { options } = writes.find((write) => write.name === name);
+        assert.deepEqual(options, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 86400 });
+      }
+      assert.equal(jar.get(EMAIL_COOKIE), "reader@example.org");
+      assert.equal((await ensureReaderSession()).status, "ok");
+      assert.equal(calls.length, 0);
+      jar.set(TOKEN_COOKIE, jwt(59));
+      const renewed = await Promise.all([ensureReaderSession(), ensureReaderSession()]);
+      assert.equal(calls.length, 1);
+      assert.equal(renewed[0].status, "ok");
+      assert.deepEqual(renewed[0], renewed[1]);
+      assert.equal(jar.get(REFRESH_COOKIE), "rotated");
+      jar.set(TOKEN_COOKIE, jwt(-1));
+      jar.set(REFRESH_COOKIE, "revoked");
+      assert.equal((await ensureReaderSession()).status, "expired");
+      assert.equal(jar.has(TOKEN_COOKIE), false);
+      assert.equal(jar.has(REFRESH_COOKIE), false);
+
+      const current = jwt(3600);
+      await startReaderSession({ token: current, refreshToken: "new" });
+      const pendingResponse = [...jar].filter(([name]) => name !== EMAIL_COOKIE);
+      await endReaderSession();
+      assert.match(calls.at(-1).url, /\/logout\?scope=local/);
+      assert.equal(calls.at(-1).request.headers.Authorization, `Bearer ${current}`);
+      assert.deepEqual([...jar.keys()], [EMAIL_COOKIE, SIGNED_OUT_COOKIE]);
+
+      // Apply a renewal response whose headers reached the browser after logout.
+      for (const [name, value] of pendingResponse) jar.set(name, value);
+      assert.equal(await readSessionToken(), null);
+      assert.equal(await hasRefreshSession(), false);
+      assert.equal((await ensureReaderSession()).status, "expired");
+      await startReaderSession({ token: current, refreshToken: "signed-in-again" });
+      assert.equal(await readSessionToken(), current);
+      assert.equal(await hasRefreshSession(), true);
+      assert.equal(jar.has(SIGNED_OUT_COOKIE), false);
+    } finally {
+      globalThis.fetch = originalFetch;
+      delete globalThis.sessionCookies;
+      for (const key of ["NODE_ENV", "NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL", "NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY"]) {
+        if (previousEnv[key] === undefined) delete process.env[key];
+        else process.env[key] = previousEnv[key];
+      }
+    }
   });
 
   await test("fleet progress, sector classification, and quiet past effort", async () => {

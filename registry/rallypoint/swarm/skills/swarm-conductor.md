@@ -72,14 +72,21 @@ session and uses the same lease, slot, budget and retro checks below.
    foreground and report the role process's exit code. Dispatch exits with
    `1` for any nonzero child exit. Reserve the slot
    from dispatch through completion. On local timeout or uncertain Cloud
-   submission or status, inspect the role before retrying. Use this prompt,
-   filled in:
+   submission or status, inspect the role before retrying. You already chose
+   its role, target and job, so the session names them when it opens and
+   skips `swarm next`. Use this prompt, filled in; keep `--pr` for a merger,
+   fixer or reviewer, `--issue` when you chose the issue, and drop
+   `--target` when the job has none:
 
    > Repository: <owner/repo> (default branch <branch>).
    > Read .rallypoint/swarm/skills/swarm-agent.md and follow it.
-   > Use <unique role agent ID> for swarm prepare and all role commands.
-   > Take your role with `swarm next <target> --only <role>`. Do that one role, log progress, leave a retro and report the session ID.
+   > You are dispatched as the <role> for target <target>, on <PR #N | issue #N>.
+   > Open your session with `swarm prepare --agent <a unique agent id> --role <role> --target <target> --pr <N>`
+   > and do not run `swarm next`. Do that one role, log progress, leave a retro and report the session ID.
 
+   A worker gets no `--issue`: `claim.mjs` picks the issue and records it on
+   the session itself. Without `--role`, nothing tells the swarm's memory
+   what the session is doing, and the fleet and roles views stay empty.
    Verify the retro with `swarm retros --session <session ID> --limit 1 --json`
    before reusing the slot. If the role could not open a session, inspect
    its output for its doctor failure. If a hosted task is still running or

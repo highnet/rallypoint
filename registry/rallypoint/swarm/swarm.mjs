@@ -13,18 +13,25 @@
 // This file and lib/ are frozen to the improver: the swarm cannot edit the
 // code that measures it.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { allTargets, parseSwarmConfig } from "./lib/config.mjs";
+import { DEFAULT_MAX_WAIT_MS, dispatchCodexCloud } from "./lib/codex-cloud.mjs";
+import { dispatchLocal, doctorRuntime } from "./lib/local-runtime.mjs";
 import { MemoryError, memoryFromEnv } from "./lib/memory.mjs";
 import { ROLE_WHEN, computeQueues, pickRole } from "./lib/roles.mjs";
 import { referee } from "./lib/referee.mjs";
 import { renderUiConfig } from "./lib/ui-config.mjs";
+
+// Turns on live dashboard updates for a project that applied an older schema.
+const REALTIME_SQL = ".rallypoint/swarm/realtime.sql";
 
 export const EXIT = { OK: 0, ERROR: 1, MISUSE: 2, REFEREE_FAILED: 3, NOTHING: 4 };
 
@@ -42,6 +49,14 @@ const option = (name) => {
   if (index < 0) return undefined;
   const value = rest[index + 1];
   return value === undefined || value.startsWith("--") ? undefined : value;
+};
+const selectedRuntime = () => {
+  const runtime = flag("runtime") ? option("runtime")
+    : process.env.RALLYPOINT_CODEX_CLOUD_ENV ? "codex-cloud" : undefined;
+  if ((runtime !== undefined || flag("runtime")) && !["claude-local", "codex-local", "codex-cloud"].includes(runtime)) {
+    throw new UsageError("--runtime must be claude-local, codex-local or codex-cloud");
+  }
+  return runtime;
 };
 const positionals = () => {
   const out = [];
@@ -86,19 +101,31 @@ const memory = memoryFromEnv(process.env);
 const git = (...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-const ghCommand = () => {
-  const script = process.env.RALLYPOINT_GH_SCRIPT;
-  return script ? { cmd: process.execPath, pre: [script] } : { cmd: "gh", pre: [] };
+// GitHub is reached through the loop's own transport (`.rallypoint/scripts/
+// lib/gh.mjs`), not a `gh` of this file's own: the `gh` binary by default, the
+// REST transport where `gh` is missing or GitHub GraphQL is blocked (a Claude
+// Code cloud session), and the same `RALLYPOINT_GH_SCRIPT` test seam. Loaded on
+// first use, so `help` and the memory commands still run before the loop is
+// installed, and `doctor` can report it missing instead of crashing.
+const LOOP_TRANSPORT = new URL("../scripts/lib/gh.mjs", import.meta.url);
+let transportModule;
+try {
+  transportModule = await import(LOOP_TRANSPORT.href);
+} catch (error) {
+  transportModule = { error };
+}
+let transport;
+const githubTransport = () => {
+  if (transport) return transport;
+  if (transportModule.error) {
+    throw new Error(
+      `the Rallypoint loop's GitHub transport is missing (${transportModule.error.message.split("\n")[0]}): run “npx rallypoint@latest add loop”`,
+    );
+  }
+  transport = transportModule.resolveTransport({ cwd, exitOnMissingRepository: false });
+  return transport;
 };
-const gh = (...args) => {
-  const { cmd, pre } = ghCommand();
-  return execFileSync(cmd, [...pre, ...args], {
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    maxBuffer: 64 * 1024 * 1024,
-  }).trim();
-};
+const gh = (...args) => githubTransport()(...args);
 const ghJson = (...args) => JSON.parse(gh(...args) || "null");
 
 const readJsonFile = (path) => JSON.parse(readFileSync(path, "utf8"));
@@ -146,6 +173,18 @@ const requireSession = () => {
   return session;
 };
 
+const HEARTBEAT_INTERVAL_MS = 120_000;
+const SESSION_LIVE_MS = 10 * 60_000;
+const pulse = (id) => memory.heartbeat(id, AbortSignal.timeout(10_000));
+const processAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const touch = async (session, patch = {}) =>
   memory.update("swarm_sessions", session.id, { last_seen_at: new Date().toISOString(), ...patch });
 
@@ -175,7 +214,7 @@ commands.help = () => {
 ${strong("Rallypoint Swarm")}
 
 ${strong("Setup")}
-  doctor                         check env, gh, git, config, memory and secret
+  doctor [--runtime <runtime>]   check env, gh, transport, git, config, memory, realtime, secret
   init [--dry-run]               target labels + goal/visibility into memory
   ui-config [--out <path>] [--force]
                                  generate the project's app/swarm/swarm.config.ts
@@ -184,6 +223,8 @@ ${strong("A session")}
   prepare [--agent <name>]       open a session
   next [target] [--only a,b]     take your role (merger → fixer → reviewer →
                                  improver → worker → planner → janitor)
+  heartbeat [--watch-pid <pid>]  refresh the session (repeat while that process lives)
+  sweep                         mark stale sessions abandoned
   log "<note>"                   progress as you go
   say --kind question|proposal|handoff|answer|note [--ref #n] [--thread id] "<body>"
   inbox [--ref #n] [--limit n]   recent messages
@@ -201,9 +242,13 @@ ${strong("Planning and learning")}
   concept trial <id> --target t --outcome gained|lost|neutral [--delta d] [--ref #n]
   protocol change --summary "…" [--version p2] [--issue n] [--pr n]
   protocol verdict <id> --kept|--reverted
-  retros [--since-change] [--role r] [--limit n]
+  retros [--since-change] [--role r] [--session id] [--limit n]
   metrics                        ship rate, claim → close, retros waiting
   status                         JSON snapshot for the conductor
+  dispatch --runtime claude-local|codex-local|codex-cloud --prompt "<prompt>"
+           [--branch <branch>] [--env <environment>]
+           [--max-wait-seconds <seconds>]
+                                 start one role, stream local output, and wait
 
 Every command accepts --json. Exit codes: 0 ok · 1 error · 2 misuse ·
 3 referee failed · 4 nothing to do.
@@ -213,6 +258,18 @@ Every command accepts --json. Exit codes: 0 ok · 1 error · 2 misuse ·
 commands.doctor = async () => {
   const checks = [];
   const add = (name, ok, detail, level = ok ? "ok" : "fail") => checks.push({ name, ok, level, detail });
+
+  const runtime = selectedRuntime();
+  if (runtime) {
+    const { ok, detail } = doctorRuntime(runtime, { cwd });
+    add(runtime, ok, detail);
+    if (runtime === "codex-cloud") {
+      const configured = Boolean(option("env") ?? process.env.RALLYPOINT_CODEX_CLOUD_ENV);
+      add("codex-cloud environment", configured, configured
+        ? "environment selected (CLI discovery remains subject to openai/codex#50182)"
+        : "pass --env or set RALLYPOINT_CODEX_CLOUD_ENV");
+    }
+  }
 
   add("node", Number(process.versions.node.split(".")[0]) >= 20, `v${process.versions.node}`);
   try {
@@ -224,8 +281,26 @@ commands.doctor = async () => {
   try {
     const login = gh("api", "user", "--jq", ".login");
     add("gh", true, `authenticated as ${login}`);
-  } catch {
-    add("gh", false, "GitHub CLI missing or not authenticated (gh auth login)");
+  } catch (error) {
+    add("gh", false, `GitHub not reachable or not authenticated (gh auth login): ${String(error.message ?? error).split("\n")[0]}`);
+  }
+  // Every role starts with `swarm next`, which lists pull requests. Proving
+  // the chosen transport can do that here turns a mid-role failure (a cloud
+  // session's `HTTP 403: GitHub GraphQL is not available`) into one at
+  // prepare time.
+  try {
+    gh("pr", "list", "--state", "open", "--limit", "1", "--json", "number");
+    const { kind, reason, gitData } = githubTransport().describe();
+    add("transport", true, `${kind}: can list pull requests (${reason}); claims and leases written ${gitData === "push" ? "with git push" : "through the API"}`);
+  } catch (error) {
+    let detail = "";
+    try {
+      const { kind, reason } = githubTransport().describe();
+      detail = ` via ${kind} (${reason})`;
+    } catch {
+      // the transport itself could not be built; the error says why
+    }
+    add("transport", false, `cannot list pull requests${detail}: ${String(error.stderr || error.message || error).trim().split("\n")[0]}`);
   }
   add("loop", existsSync(join(cwd, ".rallypoint/config.json")), "vanilla Rallypoint installed (.rallypoint/config.json)");
 
@@ -261,11 +336,40 @@ commands.doctor = async () => {
   );
 
   if (memory.configured()) {
+    let schemaOk = false;
     try {
       const version = await memory.schemaVersion();
-      add("schema", version === 1, `schema version ${version}`);
+      schemaOk = version === 1;
+      add("schema", schemaOk, `schema version ${version}`);
     } catch (error) {
       add("schema", false, `${error.message} (apply .rallypoint/swarm/schema.sql)`);
+    }
+    if (schemaOk) {
+      const fix = "reapply .rallypoint/swarm/schema.sql in Supabase";
+      try {
+        const ready = (await memory.heartbeatReady()) === true;
+        add("heartbeat", ready, ready ? "schema ready" : fix);
+      } catch (error) {
+        add("heartbeat", false, `${error.message} (${fix})`);
+      }
+    }
+    // Live dashboard updates. Optional: without them the dashboard polls once
+    // a minute, so this warns and never fails.
+    if (schemaOk) {
+      const fix = `run ${REALTIME_SQL} in the SQL editor`;
+      try {
+        const status = await memory.realtimeStatus();
+        const missing = Array.isArray(status?.missing) ? status.missing : [];
+        if (!status?.publication) {
+          add("realtime", false, "no supabase_realtime publication: the dashboard refreshes once a minute instead", "warn");
+        } else if (missing.length) {
+          add("realtime", false, `not published: ${missing.join(", ")}; ${fix} (the dashboard polls until then)`, "warn");
+        } else {
+          add("realtime", true, "memory tables are in supabase_realtime: the dashboard updates live");
+        }
+      } catch (error) {
+        add("realtime", false, `not set up (${error.message}); ${fix}`, "warn");
+      }
     }
     if (memory.canWrite()) {
       try {
@@ -362,14 +466,55 @@ commands.init = async () => {
 commands.prepare = async () => {
   const existing = readSession();
   if (existing?.id && !flag("force")) {
-    out({ session: existing, reused: true }, `${muted("session already open:")} ${existing.id} ${muted("(use --force for a new one)")}`);
-    return EXIT.OK;
+    const [stored] = await memory.select("swarm_sessions", { filters: { id: `eq.${existing.id}` }, limit: 1 });
+    if (stored?.status === "working" && Date.parse(stored.last_seen_at) > Date.now() - SESSION_LIVE_MS) {
+      out({ session: existing, reused: true }, `${muted("session already open:")} ${existing.id} ${muted("(use --force for a new one)")}`);
+      return EXIT.OK;
+    }
+  }
+  if (process.env.RALLYPOINT_SWARM_SESSION) {
+    throw new UsageError("unset RALLYPOINT_SWARM_SESSION before opening a new session");
   }
   const agent = option("agent") ?? process.env.RALLYPOINT_AGENT ?? `agent-${randomBytes(3).toString("hex")}`;
   const row = await memory.insert("swarm_sessions", { agent });
   const session = { id: row.id, agent, startedAt: row.started_at };
   writeSession(session);
   out({ session }, `${green("session")} ${session.id} ${muted(`as ${agent}`)}\nNext: ${strong("swarm next")}`);
+  return EXIT.OK;
+};
+
+commands.heartbeat = async () => {
+  const id = requireSession().id;
+  const owner = flag("watch-pid") ? Number(option("watch-pid")) : null;
+  if (owner !== null && (!Number.isInteger(owner) || owner < 2 || owner > 2_147_483_647 || owner === process.pid)) {
+    throw new UsageError("--watch-pid requires the PID of the process doing the work");
+  }
+  if (owner === null) {
+    const working = await pulse(id);
+    out({ working }, working ? "Session heartbeat recorded." : "The session is no longer working.");
+    return working ? EXIT.OK : EXIT.NOTHING;
+  }
+  // Check the owner often, even though writes are only every two minutes.
+  // That also bounds how long a killed referee's helper can stay around.
+  let nextPulse = 0;
+  while (processAlive(owner)) {
+    if (Date.now() >= nextPulse) {
+      try {
+        if (!await pulse(id)) return EXIT.NOTHING;
+      } catch (error) {
+        if (error.code === "PGRST202" || [401, 403].includes(error.status)) throw error;
+        console.error(`swarm heartbeat: ${error.message}`);
+      }
+      nextPulse = Date.now() + HEARTBEAT_INTERVAL_MS;
+    }
+    await delay(1000);
+  }
+  return EXIT.OK;
+};
+
+commands.sweep = async () => {
+  const swept = await memory.sweep();
+  out({ swept }, `Marked ${swept} stale session(s) abandoned.`);
   return EXIT.OK;
 };
 
@@ -544,10 +689,18 @@ commands.referee = async () => {
     }
   }
 
+  const heartbeat = session?.id && memory.canWrite()
+    ? spawn(process.execPath, [fileURLToPath(import.meta.url), "heartbeat", "--cwd", cwd, "--watch-pid", String(process.pid)], {
+        cwd, env: { ...process.env, RALLYPOINT_SWARM_SESSION: session.id },
+        stdio: ["ignore", "ignore", "inherit"],
+      })
+    : null;
+  heartbeat?.on("error", (error) => console.error(`swarm heartbeat: ${error.message}`));
   let result;
   try {
     result = referee({ measure, runCommand, cwd, baselineCwd, requireBaseline: !flag("first") });
   } finally {
+    heartbeat?.kill();
     if (worktree) {
       try {
         git("worktree", "remove", "--force", worktree);
@@ -904,6 +1057,7 @@ commands.retros = async () => {
     if (last) filters.created_at = `gt.${last.created_at}`;
   }
   if (option("role")) filters.role = `eq.${option("role")}`;
+  if (option("session")) filters.session_id = `eq.${option("session")}`;
   const rows = await memory.select("swarm_retros", { order: "created_at.desc", limit: Number(option("limit") ?? 50), filters });
   out({ retros: rows }, rows.length
     ? rows.map((r) => `${muted(`#${r.id} ${ago(r.created_at)} ${r.role ?? "—"} ${r.protocol_version ?? ""}`)}${r.went_well ? `\n  + ${r.went_well}` : ""}${r.friction ? `\n  − ${r.friction}` : ""}${r.suggestion ? `\n  → ${r.suggestion}` : ""}`).join("\n")
@@ -979,6 +1133,57 @@ commands.status = async () => {
   const data = { session: readSession(), fleet, queues: perTarget, metrics: board.metrics, conductor: config.conductor };
   console.log(JSON.stringify(data, null, 2));
   return EXIT.OK;
+};
+
+commands.dispatch = async () => {
+  const runtime = selectedRuntime();
+  if (!runtime) throw new UsageError("dispatch requires --runtime (defaults to codex-cloud when RALLYPOINT_CODEX_CLOUD_ENV is set)");
+  const prompt = option("prompt");
+  if (!prompt?.trim()) throw new UsageError("dispatch requires --prompt");
+  const maxWaitMs = flag("max-wait-seconds") ? Number(option("max-wait-seconds")) * 1000 : DEFAULT_MAX_WAIT_MS;
+  if (!Number.isSafeInteger(maxWaitMs) || maxWaitMs <= 0 || maxWaitMs > 2_147_483_647) {
+    throw new UsageError("--max-wait-seconds must specify a positive duration within the timer limit");
+  }
+  if (runtime !== "codex-cloud") {
+    const repository = git("rev-parse", "--show-toplevel");
+    const previous = readSession()?.id;
+    let beating = false;
+    const timer = memory.canWrite() ? setInterval(async () => {
+      if (beating) return;
+      beating = true;
+      try {
+        const session = readSession();
+        if (session?.id && session.id !== previous) await pulse(session.id);
+      } catch (error) {
+        console.error(`swarm heartbeat: ${error.message}`);
+      } finally {
+        beating = false;
+      }
+    }, HEARTBEAT_INTERVAL_MS) : null;
+    let childStatus;
+    try {
+      childStatus = await dispatchLocal({
+        runtime, cwd: repository, prompt, maxWaitMs,
+        stdout: asJson ? process.stderr : "inherit",
+      });
+    } finally {
+      clearInterval(timer);
+    }
+    out({ runtime, childStatus }, `${runtime} exited with code ${childStatus}.`);
+    return childStatus === 0 ? EXIT.OK : EXIT.ERROR;
+  }
+
+  const environment = option("env") ?? process.env.RALLYPOINT_CODEX_CLOUD_ENV;
+  const branch = option("branch");
+  if (!environment?.trim() || !branch?.trim()) {
+    throw new UsageError("codex-cloud dispatch requires --branch and --env (or RALLYPOINT_CODEX_CLOUD_ENV)");
+  }
+  const result = await dispatchCodexCloud({
+    cwd, environment, branch, prompt, maxWaitMs,
+    onSubmitted: (url) => console.error(`Codex Cloud task submitted: ${url}`),
+  });
+  out(result, `Codex Cloud task ${result.status}: ${result.taskUrl}`);
+  return result.status === "error" ? EXIT.ERROR : EXIT.OK;
 };
 
 commands["ui-config"] = async () => {

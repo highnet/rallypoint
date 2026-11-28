@@ -35,6 +35,7 @@ requests, labels, reviews, merges. Swarm adds:
 | `.rallypoint/swarm.json` | goal, measure, targets, UI words, conductor settings | no (frozen) |
 | `.rallypoint/swarm/swarm.mjs`, `lib/` | the runtime (`npx rallypoint swarm …`) | no (frozen) |
 | `.rallypoint/swarm/schema.sql` | the memory schema for your Supabase project | no (frozen) |
+| `.rallypoint/swarm/realtime.sql` | turns on live dashboard updates for a project on an older schema | no (frozen) |
 | `.rallypoint/swarm/skills/` | agent, conductor, strategist, steward, genesis, concepts | yes |
 | `.rallypoint/swarm/playbooks/` | one per target: what works, what failed, why | yes |
 | `.claude/skills/swarm-*/SKILL.md` | pointers so Claude Code finds the skills | no |
@@ -49,10 +50,13 @@ requests, labels, reviews, merges. Swarm adds:
    ```
 
 2. Create a Supabase project, or use one you have. Apply
-   `.rallypoint/swarm/schema.sql` in its SQL editor.
+   `.rallypoint/swarm/schema.sql` in its SQL editor. It also adds the memory
+   tables to Supabase Realtime, so the dashboard updates live (RLS still
+   decides who hears a change). Applied an older `schema.sql`? Re-apply it,
+   or run just `.rallypoint/swarm/realtime.sql`; `swarm doctor` says when.
 
-3. Connect it. This asks for the project URL, the publishable (anon) key,
-   the service-role key (hidden, used once, never saved) and the swarm
+3. Connect it. This asks for the project URL, the publishable key (or legacy anon key),
+   the Supabase secret key (or legacy service-role key, hidden and used once) and the swarm
    secret (hidden, 16+ characters, or leave it empty to generate one):
 
    ```bash
@@ -66,7 +70,7 @@ requests, labels, reviews, merges. Swarm adds:
 
    ```bash
    export RALLYPOINT_SUPABASE_URL=https://<project>.supabase.co
-   export RALLYPOINT_SUPABASE_KEY=<publishable (anon) key>
+   export RALLYPOINT_SUPABASE_KEY=<publishable key or legacy anon key>
    export RALLYPOINT_SWARM_SECRET=<the swarm secret>
    ```
 
@@ -87,6 +91,92 @@ requests, labels, reviews, merges. Swarm adds:
    > Run a swarm agent. Follow .claude/skills/swarm-agent/SKILL.md exactly.
 
    or leave it running in Claude Code with `/loop /swarm-conductor`.
+
+For a hosted Codex session, allow HTTPS to `api.github.com`, `github.com`,
+`registry.npmjs.org`, and the hostname of `RALLYPOINT_SUPABASE_URL`. Set
+`RALLYPOINT_TRANSPORT=rest` when using a REST-only proxy. Bind the GitHub
+credential required by the configured transport, `RALLYPOINT_SUPABASE_KEY`,
+and `RALLYPOINT_SWARM_SECRET` in the environment secret settings. Verify the
+running session with `npx rallypoint swarm doctor` before starting a conductor.
+
+If the hosted shell uses an HTTPS proxy, enable Node's environment proxy
+support in that shell. Configure it in the Cloud environment as well if
+its hosted workers use an HTTPS proxy.
+
+```bash
+export NODE_USE_ENV_PROXY=1
+node .rallypoint/swarm/swarm.mjs doctor
+```
+
+When both the `schema` and `secret` checks report `fetch failed`, retry with the
+proxy enabled before applying schema changes. Continue when doctor reports
+`Ready.`.
+
+### Claude Code local
+
+Install Claude Code, run `claude auth login`, then run
+`npx rallypoint swarm doctor --runtime claude-local` in the checkout. Use
+`swarm dispatch --runtime claude-local --prompt "<role prompt>"` to run one
+foreground `claude -p --permission-mode bypassPermissions` process with the
+role prompt on stdin. This allows an unattended worker to edit files and
+run tools such as Git and npm without permission prompts. Use it in a
+trusted, isolated checkout with only the credentials the role needs.
+
+### Claude Code cloud
+
+Use Claude Code's remote-session tools to start one separate remote session
+per role. Set up GitHub access and Rallypoint memory in the remote checkout.
+Run `swarm doctor` there before using the environment for roles.
+
+### Codex local
+
+Install the Codex CLI, run `codex login`, and run
+`npx rallypoint swarm doctor --runtime codex-local`. Read
+`.rallypoint/swarm/skills/swarm-conductor.md` in the conductor session.
+Use `swarm dispatch --runtime codex-local --prompt "<role prompt>"` to run
+one foreground `codex exec --full-auto -` process from the repository root.
+
+Both local runtimes inherit your environment and stream output. The command
+reports the role process's exit code and returns `0` on success or `1` for
+any nonzero child exit. With `--json`, stdout contains `{ runtime, childStatus }`
+and role output streams to stderr. The default wait is two hours.
+Override it with `--max-wait-seconds`. After a timeout, inspect the role's
+checkout, pull request and retro before retrying. After a normal exit, check
+the role's retro before reusing its slot.
+
+### Codex cloud
+
+The CLI may see no environments created under Settings → Codex Cloud
+([openai/codex#50182](https://github.com/openai/codex/issues/50182)). If it
+cannot see yours, start each role as a separate task in the Codex Cloud UI
+with the same role prompt. Keep its slot occupied until the task finishes
+and verify its retro before starting another role.
+
+Choose a Codex Cloud environment for this repository that the submitting
+Codex CLI account can access. Configure GitHub access and the Rallypoint
+Supabase settings in that environment. Hosted workers use the environment's
+own checkout, network policy, and credentials. Keep credentials out of the
+dispatch prompt. Run `swarm doctor` from a task in that environment before
+using it for dispatches.
+
+```bash
+export RALLYPOINT_CODEX_CLOUD_ENV='<environment ID or name>'
+node .rallypoint/swarm/swarm.mjs dispatch --runtime codex-cloud --branch main --prompt \
+  'Read .rallypoint/swarm/skills/swarm-agent.md and follow it. Take one CMS worker role with swarm next cms --only worker. Log progress and leave a retro.'
+```
+
+The command uses the experimental `codex cloud exec` and `codex cloud status`
+commands, with one attempt per task. The submitting CLI needs a Codex login
+that can see the environment. Polling waits up to two hours by default
+(`--max-wait-seconds` overrides this) and retries failed status checks twice.
+If polling stops before confirming a terminal state, keep the slot reserved
+and check the printed task URL before dispatching another worker.
+
+A Cloud task marked `READY` has finished. A worker must still push its branch
+and open its PR from inside the hosted task. Configure a GitHub credential in
+the Cloud environment with permission to push branches and open PRs for the
+repository. The conductor still selects and guards the job and verifies its
+retro.
 
 Optional: a UI. `npx rallypoint@latest add swarm-ui` adds the route scaffold
 into an existing Next.js app, where the UI is the product.
@@ -125,3 +215,17 @@ lesson, so nobody retries it blindly.
    Rallypoint, and there is no Rallypoint server.
 8. `RALLYPOINT_SWARM_SECRET` lives only in agents' environments: never in a
    commit, an issue, a message, a log or a browser.
+
+## Session heartbeats
+
+Fleet and metrics count a working session for ten minutes after its last heartbeat.
+Logs and messages refresh it. Local dispatch refreshes a new session while its
+client runs, and the referee refreshes an open session while checks or a score
+command run. For another long step, run `swarm heartbeat --watch-pid <pid>` alongside
+it with the active session selected. The heartbeat stops when that process exits.
+`swarm heartbeat` sends one update.
+
+Run `npx rallypoint swarm sweep` from maintenance to mark silent sessions abandoned.
+It records their last heartbeat as their end time and can be run again safely.
+After upgrading, reapply `.rallypoint/swarm/schema.sql` in Supabase for the new
+expiry window and the two new commands.

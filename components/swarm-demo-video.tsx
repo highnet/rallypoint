@@ -2,7 +2,7 @@
 
 import type MuxPlayerElement from "@mux/mux-player";
 import MuxPlayer from "@mux/mux-player-react/lazy";
-import { Play, Volume2 } from "lucide-react";
+import { Pause, Play, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import demoVideo from "@/lib/swarm-demo-video.json";
@@ -131,6 +131,11 @@ export function SwarmDemoVideo() {
     play(player);
   };
 
+  const pausePreview = () => {
+    player?.pause();
+    setMode("idle");
+  };
+
   const addChapters = () => {
     if (!player || shown.current?.length !== "full" || !FULL) return;
     const starts = CHAPTERS.map(([time]) => seconds(time));
@@ -205,6 +210,10 @@ export function SwarmDemoVideo() {
                   {label} <span className="swarm-demo-time">{time}</span>
                 </button>
               ))}
+              <button type="button" className="btn btn-secondary" onClick={pausePreview}>
+                <Pause aria-hidden="true" />
+                Pause preview
+              </button>
             </div>
           </div>
         )}

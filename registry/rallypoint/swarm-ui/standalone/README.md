@@ -23,12 +23,21 @@ is missing.
 | Variable | Required | What for |
 | -------- | -------- | -------- |
 | `NEXT_PUBLIC_RALLYPOINT_SUPABASE_URL` | yes | your Supabase project's URL |
-| `NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY` | yes | the publishable (anon) key; RLS keeps it read-only |
+| `NEXT_PUBLIC_RALLYPOINT_SUPABASE_KEY` | yes | the publishable key or legacy anon key; RLS keeps it read-only |
 | `RALLYPOINT_GITHUB_REPO` | for GitHub views | `owner/name` |
 | `RALLYPOINT_GITHUB_TOKEN` | no | a read-only token; raises rate limits, reads private repos |
 | `RALLYPOINT_GITHUB_API_URL` | no | GitHub Enterprise Server API URL |
 
-Never add the service-role key or `RALLYPOINT_SWARM_SECRET` here.
+Keep Supabase secret keys, legacy service-role keys, and `RALLYPOINT_SWARM_SECRET` out of this configuration.
+
+## Live updates
+
+Pages update on their own within a couple of seconds of an agent writing
+memory, through Supabase Realtime (`@supabase/realtime-js`, already in
+`package.json`). `schema.sql` publishes the memory tables; a project that
+applied an older one runs `.rallypoint/swarm/realtime.sql` once
+(`npx rallypoint swarm doctor` says when). Without Realtime the pages refresh
+every minute.
 
 ## Deploy to Vercel
 
@@ -43,7 +52,12 @@ When the swarm's `visibility` is `"private"`, RLS hides memory from the anon
 key and the pages ask visitors to sign in at `/swarm/sign-in` (Supabase Auth
 email and password, or a magic link). Add your team in Supabase Auth. For
 magic links, add `https://<your-domain>/swarm/sign-in` to Supabase Auth's
-Redirect URLs. The session lives in an httpOnly cookie, `rp-swarm-token`.
+Redirect URLs. Open the link in the same browser that requested it. The
+dashboard renews the session server-side and stores its credentials in
+HTTP-only cookies. Sign-in lasts up to 30 days by default. Set
+`sessionMaxAgeSeconds` in `app/swarm/swarm.config.ts` to shorten it. Private
+Realtime uses the reader's session on the server and sends update
+notifications to the browser.
 
 ## Make it yours
 

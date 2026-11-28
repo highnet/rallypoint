@@ -4760,3 +4760,8 @@ a.role-cell:hover span {
 .swarm-demo-actions > * {
   pointer-events: auto;
 }
+
+.swarm-runtime-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 2rem;
+}

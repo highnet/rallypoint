@@ -26,6 +26,8 @@ body{margin:0;background:#10141f;overflow:hidden}
 #slide[data-layout=terminal] li[data-command=true]{font:34px/1.03 monospace;color:#f5d15c}
 #wizard-address{position:absolute;right:55px;top:290px;width:425px;padding:24px;background:#162033;border:1px solid #8cabc9;color:#f7f8fa;font:650 25px/1.45 Archivo,system-ui,sans-serif}
 #wizard-address strong{display:block;color:#f5d15c}
+#route-note{position:absolute;right:45px;top:135px;max-width:465px;padding:17px 22px;background:#162033;border:1px solid #8cabc9;color:#f7f8fa;font:550 25px/1.3 Archivo,system-ui,sans-serif}
+#route-note strong{display:block;margin-bottom:4px;color:#f5d15c;font-size:26px}
 </style>
 <div id="screen">
   <div id="halo" hidden></div>
@@ -34,5 +36,6 @@ body{margin:0;background:#10141f;overflow:hidden}
   </svg>
 </div>
 <aside id="wizard-address" hidden><strong>Open the wizard</strong>rallypoint.tools/swarm/wizard</aside>
+<aside id="route-note" hidden><strong></strong><span></span></aside>
 <section id="slide" hidden><h1></h1><ol></ol></section>
 <script type="module" src="./motion-stage.mjs"></script>

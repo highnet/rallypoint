@@ -9,6 +9,7 @@ const halo = document.querySelector('#halo');
 const heading = slide.querySelector('h1');
 const steps = slide.querySelector('ol');
 const address = document.querySelector('#wizard-address');
+const routeNote = document.querySelector('#route-note');
 const focus = {
   'swarm-home': [[470, 395], [1180, 490], 1.13],
   'chess-match': [[605, 402], [1410, 405], 1.21],
@@ -25,7 +26,7 @@ const focus = {
   'wizard-launch': [[580, 220], [700, 490], 1.27],
   how: [[505, 277], [560, 475], 1.14],
   protocol: [[530, 275], [560, 600], 1.27],
-  'fleet-replay': [[470, 520], [1010, 600], 1.09],
+  'fleet-replay': [[1060, 600], [1460, 510], 1.24],
   sessions: [[610, 288], [815, 410], 1.14],
   'session-detail': [[570, 250], [750, 580], 1.23],
   rallypoint: [[515, 270], [650, 664], 1.15],
@@ -42,6 +43,28 @@ const focus = {
   graveyard: [[522, 310], [725, 570], 1.14],
   concepts: [[610, 405], [900, 465], 1.17],
   skills: [[530, 320], [900, 540], 1.19],
+};
+const routeNotes = {
+  sessions: ['Sessions', 'Filter the agent run history'],
+  'session-detail': ['Session detail', 'Read the agent’s handoff'],
+  rallypoint: ['Rallypoint', 'Track claims and reviews'],
+  board: ['Board', 'See the work agents are tracking'],
+  messages: ['Messages', 'Browse ongoing discussions'],
+  'message-detail': ['Thread', 'Follow findings and handoffs'],
+  progress: ['Progress', 'Compare all four engines'],
+  news: ['News', 'See what changed and why'],
+  engines: ['Engines', 'Open a game’s workbench'],
+  'chess-climb': ['Chess', 'See how strength changed'],
+  go: ['Go', 'Inspect the nine-by-nine engine'],
+  othello: ['Othello', 'See versions and matches'],
+  hex: ['Hex', 'Inspect the eleven-by-eleven engine'],
+  games: ['Games', 'Find a recorded match'],
+  'chess-game': ['Replay', 'Step through the recorded moves'],
+  'chess-play': ['Play', 'Try the engine yourself'],
+  versions: ['Versions', 'See what shipped'],
+  graveyard: ['Graveyard', 'Find experiments that failed'],
+  concepts: ['Concepts', 'See how the pieces fit'],
+  skills: ['Skills', 'Read the instructions each role uses'],
 };
 const slides = {
   'arena-creation': { when: 0, until: 11, title: 'Rallypoint Swarm built the Arena', layout: 'details',
@@ -105,6 +128,7 @@ async function renderFrame(t) {
   }
 
   address.hidden = clip.label !== 'wizard-1' || panelVisible;
+  routeNote.hidden = true;
   if (panelVisible) {
     if (currentSlide !== panel) {
       heading.textContent = panel.title;
@@ -135,7 +159,8 @@ async function renderFrame(t) {
   const cameraTime = elapsed - displayStart;
   const available = length - displayStart;
   const [first, second, scale] = cue ?? [[480, 520], [490, 520], 1.045];
-  const zoom = punchIn([{ t: 0.78, x: first[0], y: first[1] }], {
+  const [anchorX, anchorY] = clip.label === 'fleet-replay' ? [1120, 860] : first;
+  const zoom = punchIn([{ t: 0.78, x: anchorX, y: anchorY }], {
     t: cameraTime, scale, lead: 0.64, hold: Math.max(0.2, available - 1.42), ease: 0.65,
   });
   screen.style.transform = zoom;
@@ -150,14 +175,26 @@ async function renderFrame(t) {
     const x = Math.round(first[0] + (1 - move) * 170 + follow * (second[0] - first[0]));
     const y = Math.round(first[1] + (1 - move) * 115 + follow * (second[1] - first[1]));
     const opacity = Math.min(ease((cameraTime - 0.18) / 0.24), ease((available - 0.15 - cameraTime) / 0.3));
-    const pulse = clamp(1 - Math.abs(cameraTime - 1.12) / 0.24) * 0.65;
+    const secondPulse = clip.label === 'fleet-replay' ? Math.max(1.65, available * 0.44) + 0.92 : Infinity;
+    const pulse = clamp(1 - Math.min(Math.abs(cameraTime - 1.12), Math.abs(cameraTime - secondPulse)) / 0.24) * 0.65;
     pointer.style.transform = `translate(${x}px,${y}px)`;
     pointer.style.opacity = opacity;
     halo.style.transform = `translate(${x - 23}px,${y - 23}px) scale(${1 + (1 - pulse) * 0.35})`;
     halo.style.opacity = pulse;
     cursorState = `${x}:${y}:${opacity.toFixed(3)}:${pulse.toFixed(3)}`;
   }
-  return `${imageUrl}:${zoom}:${cursorState}`;
+  const note = routeNotes[clip.label];
+  const noteOpacity = note && ease((cameraTime - 0.3) / 0.38) * ease((available - cameraTime - 0.15) / 0.32);
+  let noteState = '';
+  if (noteOpacity > 0) {
+    routeNote.hidden = false;
+    routeNote.querySelector('strong').textContent = note[0];
+    routeNote.querySelector('span').textContent = note[1];
+    routeNote.style.opacity = noteOpacity;
+    routeNote.style.transform = `translateY(${(1 - noteOpacity) * -17}px)`;
+    noteState = noteOpacity.toFixed(3);
+  }
+  return `${imageUrl}:${zoom}:${cursorState}:${noteState}`;
 }
 
 window.renderFrame = renderFrame;

@@ -17,7 +17,7 @@
  */
 export default function SwarmLoading() {
   return (
-    <p aria-live="polite" className="rp-soft" role="status">
+    <p aria-live="polite" className="rp-soft rp-loading" role="status">
       Loading…
     </p>
   );

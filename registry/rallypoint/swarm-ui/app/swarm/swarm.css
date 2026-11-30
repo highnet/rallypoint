@@ -519,6 +519,10 @@
  * with `display: none`. A hidden overview still matched, and every page you
  * opened from it lost its padding and gutter.
  */
+.rp-main > .rp-loading {
+  margin: 0;
+}
+
 .rp-main > .rp-overview {
   margin: calc(-1 * var(--rp-main-top)) calc(-1 * var(--rp-gutter)) calc(-1 * var(--rp-main-bottom));
   max-width: none;
@@ -2481,6 +2485,11 @@
   font-size: 0.8125rem;
   margin: 0;
   padding: 0 12px 10px;
+}
+
+.rp-swarm .rp-fg-note a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 @media (max-width: 599px) {

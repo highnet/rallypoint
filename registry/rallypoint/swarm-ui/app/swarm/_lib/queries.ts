@@ -131,6 +131,7 @@ export const getSwarmContext = cache(async (): Promise<SwarmContext> => {
 });
 
 export async function isSignedIn(): Promise<boolean> {
+  await connection();
   return expiryOf(await readSessionToken()) > Date.now();
 }
 

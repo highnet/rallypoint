@@ -306,6 +306,7 @@ await test("swarm-ui builds under Cache Components: no segment config, a boundar
   }
   const queries = await readFile(resolve(app, "_lib/queries.ts"), "utf8");
   assert.match(queries, /getSwarmContext = cache\(async \(\): Promise<SwarmContext> => \{\r?\n  await connection\(\);/, "getSwarmContext waits for a request first");
+  assert.match(queries, /async function isSignedIn\(\)[^}]+await connection\(\);[\s\S]*Date\.now\(\)/, "header auth waits for a request before using the clock");
   const layout = await readFile(resolve(app, "layout.tsx"), "utf8");
   assert.match(layout, /export default function SwarmLayout/, "the layout itself does not await");
   assert.match(layout, /<SwarmShell>/, "the layout delegates to the shared shell");
@@ -343,6 +344,9 @@ await test("swarm.css keeps the main column's padding when a hidden overview sta
   const overview = css.match(/\.rp-main\s*>\s*\.rp-overview\s*\{([^}]*)\}/);
   assert.ok(overview, "the overview cancels the padding itself");
   assert.match(overview[1], /margin:\s*calc\(-1 \* var\(--rp-main-top\)\) calc\(-1 \* var\(--rp-gutter\)\) calc\(-1 \* var\(--rp-main-bottom\)\)/);
+  const loading = await readFile(resolve(root, "registry/rallypoint/swarm-ui/app/swarm/loading.tsx"), "utf8");
+  assert.match(loading, /className="rp-soft rp-loading"/);
+  assert.match(css, /\.rp-main > \.rp-loading \{\s*margin: 0;/);
 });
 
 await test("swarm-ui: one header badge — Live while a session works, Idle otherwise", async () => {

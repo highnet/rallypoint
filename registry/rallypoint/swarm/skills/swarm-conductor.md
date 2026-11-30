@@ -141,7 +141,7 @@ from the live view and preserves its history.
    `claim.mjs` inside their role. Dispatch one improver only when
    `node .rallypoint/scripts/improvement.mjs status` exits `0`.
 
-   Any refusal caused by an unreadable source means stop and escalate.
+   Escalate an unreadable source and pause the affected work as described in step 7.
 5. Start **one separate session per dispatch** using the selected runtime.
    For client role subagents, follow the registration and heartbeat steps above.
    When `RALLYPOINT_CODEX_CLOUD_ENV` is set and no runtime was selected,
@@ -164,10 +164,15 @@ from the live view and preserves its history.
 
 6. Count every dispatch against `budget`. At the budget, stop dispatching and
    say so.
-7. Escalate, never work around: any `needs:human` issue, an unknown source,
-   a failing `swarm doctor`, or a session that ended without a retro twice in
-   a row. Notify the operator (a push notification when available) and leave
-   it to them.
+7. Scope each escalation to the work it affects. Log the reason and notify
+   the operator when possible. An issue labeled `needs:human` pauses that issue
+   and work that depends on it. Continue surveying and dispatching eligible
+   independent work in the same tick if a slot and budget are available.
+   Apply the same scope to an unreadable item or a role that ends without a
+   retro twice in a row. Keep active leases and slots reserved whenever the
+   session status is uncertain. Pause all dispatches only if shared
+   coordination or the selected runtime cannot be verified, such as a
+   failing `swarm doctor` or an unreadable board.
 
 Then wait for the next tick. Wake sooner while sessions are running, and
 later when nothing waits.

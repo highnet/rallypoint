@@ -196,7 +196,7 @@ export function buildLoopPrompt({
       ? `Pace: run every ${pace}.`
       : 'Pace: wake sooner while sessions are running and later when the queue is idle.',
     `Session effort: ${effort === 'high' ? 'request high effort where the dispatch runtime supports it' : 'use the runtime default'}.`,
-    `Escalations: ${escalations === 'notify' ? 'notify me when possible and log the reason' : 'record the reason in the conductor log'}. Pause affected work and wait for operator input.`,
+    `Escalations: ${escalations === 'notify' ? 'notify me when possible and log the reason' : 'record the reason in the conductor log'}. Pause affected work while waiting for operator input and continue dispatching eligible independent work.`,
     '',
     `Each tick, run \`${swarmCommand} status\`. Keep the skill’s lease, independent review and retro requirements. Use a separate session for each dispatched role.`,
   ].join('\n');

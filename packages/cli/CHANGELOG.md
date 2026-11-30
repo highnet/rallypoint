@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.1](https://github.com/highnet/rallypoint/compare/rallypoint-v0.14.0...rallypoint-v0.14.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **swarm:** count live Fleet sessions independently ([ccf9c35](https://github.com/highnet/rallypoint/commit/ccf9c355ccaa367a93b601c2f7357b3394593fb1))
+* **swarm:** count live Fleet sessions independently ([37cb6b5](https://github.com/highnet/rallypoint/commit/37cb6b54304cff315bb4e73e66a11e9b8a60941f))
+
 ## [0.14.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.13.0...rallypoint-v0.14.0) (2026-11-28)
 
 

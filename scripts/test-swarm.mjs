@@ -363,7 +363,7 @@ await test("swarm-ui: every prompt, command and file block has a copy button", a
   assert.match(copy, /navigator\.clipboard\?\.writeText/);
   assert.match(copy, /selectNodeContents/, "falls back to selecting the shown text");
   assert.match(copy, /aria-live="polite"/);
-  assert.match(copy, /<button aria-label=\{accessibleLabel\}[^>]*type="button"/);
+  assert.match(copy, /<button aria-label=\{label\}[^>]*type="button"/);
   for (const file of files) {
     const source = await readFile(resolve(swarmDir, file), "utf8");
     const pres = source.match(/<pre\b/g)?.length ?? 0;

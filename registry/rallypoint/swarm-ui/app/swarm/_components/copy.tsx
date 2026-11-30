@@ -82,8 +82,7 @@ export function CopyButton({ text, label, targetId, buttonText = "Copy" }: { tex
     else show("failed");
   };
 
-  const visible = state === "copied" ? "Copied" : state === "selected" ? "Selected" : state === "failed" ? "Copy failed" : buttonText;
-  const accessibleLabel = state === "idle" ? label : `${label} (${visible})`;
+  const visible = state === "copied" ? "Copied" : state === "selected" ? "Selected" : state === "failed" ? "Copy failed" : "";
   const announcement =
     state === "copied"
       ? "Copied to the clipboard."
@@ -95,7 +94,7 @@ export function CopyButton({ text, label, targetId, buttonText = "Copy" }: { tex
 
   return (
     <span className="rp-copy">
-      <button aria-label={accessibleLabel} className="rp-copy-button" data-state={state} onClick={copy} type="button">
+      <button aria-label={label} className="rp-copy-button" data-state={state} onClick={copy} type="button">
         <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" viewBox="0 0 24 24" width="16">
           {state === "copied" ? (
             <path d="m5 12 5 5 9-10" />
@@ -106,8 +105,9 @@ export function CopyButton({ text, label, targetId, buttonText = "Copy" }: { tex
             </>
           )}
         </svg>
-        <span aria-hidden="true">{visible}</span>
+        <span aria-hidden="true">{buttonText}</span>
       </button>
+      {visible ? <span aria-hidden="true">{visible}</span> : null}
       <span aria-live="polite" className="rp-visually-hidden" role="status">
         {announcement}
       </span>

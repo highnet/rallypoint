@@ -306,6 +306,7 @@ await test("swarm-ui builds under Cache Components: no segment config, a boundar
   }
   const queries = await readFile(resolve(app, "_lib/queries.ts"), "utf8");
   assert.match(queries, /getSwarmContext = cache\(async \(\): Promise<SwarmContext> => \{\r?\n  await connection\(\);/, "getSwarmContext waits for a request first");
+  assert.match(queries, /async function isSignedIn\(\)[^}]+await connection\(\);[\s\S]*Date\.now\(\)/, "header auth waits for a request before using the clock");
   const layout = await readFile(resolve(app, "layout.tsx"), "utf8");
   assert.match(layout, /export default function SwarmLayout/, "the layout itself does not await");
   assert.match(layout, /<SwarmShell>/, "the layout delegates to the shared shell");

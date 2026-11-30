@@ -312,6 +312,10 @@ try {
     await assertAccessible();
   }
   await page.goto(`${origin}/swarm/fleet`);
+  const graph = page.locator(".rp-fg-canvas svg[role=group]");
+  await graph.locator("[role=button]").first().waitFor();
+  await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+  await assertAccessible();
   await page.locator("table").getByText("Checking the generated app.", { exact: false }).waitFor();
   const motion = page.getByRole("group", { name: "Motion" });
   await motion.getByRole("button", { name: "Off", pressed: true }).waitFor();

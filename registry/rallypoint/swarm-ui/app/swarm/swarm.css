@@ -2487,6 +2487,11 @@
   padding: 0 12px 10px;
 }
 
+.rp-swarm .rp-fg-note a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 @media (max-width: 599px) {
   .rp-fg-canvas {
     height: clamp(340px, 70vh, 520px);

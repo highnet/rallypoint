@@ -501,7 +501,7 @@ export const createSwarmGraph = (
     .select(container)
     .append('svg')
     .attr('xmlns', SVG_NS)
-    .attr('role', 'img')
+    .attr('role', 'group')
     .attr('aria-label', options.title ?? 'Swarm graph')
     .style('display', 'block')
     .style('width', '100%')

@@ -12,8 +12,10 @@ for (const line of script.split('\n').slice(script.split('\n').findIndex((line) 
 }
 const scene = (seconds, shots) => ({ seconds, shots });
 const introduction = scene(9, ['swarm-home']);
+const arenaCreation = scene(11, ['arena-creation']);
 const short = [
   introduction,
+  arenaCreation,
   scene(7, ['result-card', 'chess-match']),
   scene(9, ['chess-climb', ...moves]),
   scene(14, ['wizard-1', 'wizard-3', 'wizard-genesis']),
@@ -23,6 +25,7 @@ const short = [
 ];
 const full = [
   introduction,
+  arenaCreation,
   scene(8, ['result-card', 'chess-match']),
   scene(8, ['progress']),
   scene(9, ['chess-climb', 'chess-versions']),
@@ -91,7 +94,7 @@ for (const [name, plan, lines] of [['short', short, shortLines], ['full', full, 
       }
       clips.push(shot === 'fleet-replay'
         ? { label: shot, src: 'shots/fleet-replay.mp4', from: 0, to: 12, speed: 12 / duration }
-        : { label: shot, still: `shots/${shot}.jpg`, duration });
+        : { label: shot, still: `shots/${shot === 'arena-creation' ? 'wizard-1' : shot}.jpg`, duration });
     }
     frames += sceneFrames;
   }

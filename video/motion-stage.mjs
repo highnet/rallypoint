@@ -44,6 +44,14 @@ const focus = {
   skills: [[530, 320], [900, 540], 1.19],
 };
 const slides = {
+  'arena-creation': { when: 0, until: 11, title: 'How we built Swarm Arena', layout: 'details',
+    revealAt: [0.52, 3.7, 6.2, 8.6], items: [
+      'Wizard · Set one goal: stronger board-game engines',
+      'Genesis · Prepared the repository in a pull request',
+      'Conductor · Dispatches agents to the work',
+      'Referee · Tests each proposed change',
+    ],
+  },
   'swarm-home': { when: 4.2, until: 9, title: 'One goal for the whole swarm', items: ['Pick a game', 'Build an engine together', 'Measure the result'] },
   protocol: { when: 0, until: cut === 'short' ? 4 : 4.5, title: 'What comes with Rallypoint Swarm', layout: 'features', items: ['Setup wizard and conductor', 'Referee and review protocol', 'Shared memory and starter dashboard'] },
   'wizard-6': { when: 4, until: 10, title: 'What you need', layout: 'details', items: [
@@ -112,12 +120,13 @@ async function renderFrame(t) {
     slide.hidden = false;
     const entrance = ease(panelTime / 0.36);
     slide.style.clipPath = `inset(0 ${(1 - entrance) * 100}% 0 0)`;
+    const revealAt = panel.revealAt ?? panel.items.map((_, index) => 0.28 + index * 0.24);
     for (const [index, item] of [...steps.children].entries()) {
-      const shown = ease((panelTime - 0.28 - index * 0.24) / 0.45);
+      const shown = ease((panelTime - revealAt[index]) / 0.45);
       item.style.opacity = shown;
       item.style.transform = `translateX(${(1 - shown) * -34}px)`;
     }
-    const settledAt = 0.28 + (panel.items.length - 1) * 0.24 + 0.45;
+    const settledAt = revealAt.at(-1) + 0.45;
     return `slide:${clip.label}:${Math.min(panelTime, settledAt).toFixed(3)}:${entrance === 1 ? '' : imageUrl}`;
   }
   slide.hidden = true;

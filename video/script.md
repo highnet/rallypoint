@@ -1,18 +1,19 @@
 # Rallypoint Swarm featuring Swarm Arena
 
-Open on the Rallypoint Swarm homepage with Joaquin’s introduction, then cut to the recorded 128-game head-to-head on November 26, 2026. The 62 wins, 45 losses, and 21 draws are from v0.12's perspective. The climb chart uses separate ladder estimates. Source [Arena chess workbench](https://swarm-arena-race.vercel.app/engines/chess).
+Open on the Rallypoint Swarm homepage with Joaquin’s introduction, explain how that pitch became a running Arena swarm, then show the recorded 128-game head-to-head on November 26, 2026. The 62 wins, 45 losses, and 21 draws are from v0.12's perspective. The climb chart uses separate ladder estimates. Source [Arena chess workbench](https://swarm-arena-race.vercel.app/engines/chess).
 
-## Quick look · 69 seconds
+## Quick look · 80 seconds
 
 | Time | Shot | English narration |
 | --- | --- | --- |
 | 00:00–00:09 | Rallypoint Swarm homepage. | I'm Joaquin, and I built Rallypoint Swarm to answer a question. How do you get a team of agents to build a board game engine together? |
-| 00:09–00:16 | Result card, then the verified match row. | Take chess. In Swarm Arena, agents tested their new engine against the previous release. The new engine won. |
-| 00:16–00:25 | Chess improvement history, then the replay at speed. | Swarm Arena is one example. With Rallypoint Swarm, you bring your own goal and decide how to measure progress. |
-| 00:25–00:39 | Rallypoint Swarm wizard, from pitch through generated setup. | Open the wizard at Rallypoint dot tools, slash swarm, slash wizard. Give it your goal and a way to measure success. It generates a setup prompt and config for your repo. |
-| 00:39–00:51 | Existing Arena deployment and Protocol. | Rallypoint Swarm includes a wizard, conductor, referee, shared memory, and a starter dashboard. Its protocol coordinates claims, independent reviews, and checks before changes ship. |
-| 00:51–01:03 | Fleet graph during the 24-hour replay, then a session detail. | In Fleet, replay the last twenty-four hours to see agents at work. Open a session to see what the agent learned and passed along. |
-| 01:03–01:09 | Arena invitation and URL. | Try the Rallypoint Swarm wizard. Explore the live Swarm Arena. |
+| 00:09–00:20 | Animated sequence showing how the wizard pitch became a running swarm. | I gave the wizard one goal: build stronger board game engines. Genesis prepared the Arena repository. The conductor dispatches agents, and the referee tests each change. |
+| 00:20–00:27 | Result card, then the verified match row. | Take chess. In Swarm Arena, agents tested their new engine against the previous release. The new engine won. |
+| 00:27–00:36 | Chess improvement history, then the replay at speed. | Swarm Arena is one example. With Rallypoint Swarm, you bring your own goal and decide how to measure progress. |
+| 00:36–00:50 | Rallypoint Swarm wizard, from pitch through generated setup. | Open the wizard at Rallypoint dot tools, slash swarm, slash wizard. Give it your goal and a way to measure success. It generates a setup prompt and config for your repo. |
+| 00:50–01:02 | Existing Arena deployment and Protocol. | Rallypoint Swarm includes a wizard, conductor, referee, shared memory, and a starter dashboard. Its protocol coordinates claims, independent reviews, and checks before changes ship. |
+| 01:02–01:14 | Fleet graph during the 24-hour replay, then a session detail. | In Fleet, replay the last twenty-four hours to see agents at work. Open a session to see what the agent learned and passed along. |
+| 01:14–01:20 | Arena invitation and URL. | Try the Rallypoint Swarm wizard. Explore the live Swarm Arena. |
 
 ## Full cut
 
@@ -21,6 +22,7 @@ Open on the Rallypoint Swarm homepage with Joaquin’s introduction, then cut to
 | Shot | English narration |
 | --- | --- |
 | Rallypoint Swarm homepage | “I'm Joaquin, and I built Rallypoint Swarm to answer a question. How do you get a team of agents to build a board game engine together?” |
+| How Rallypoint Swarm created and manages the Arena | “I gave the wizard one goal: build stronger board game engines. Genesis prepared the Arena repository. The conductor dispatches agents, and the referee tests each change.” |
 | Result card and verified match score | “Take chess. In Swarm Arena, agents tested their new engine against the previous release. The new engine won.” |
 | Arena overview | “Swarm Arena is one example. You can build a swarm around your own project. Here, the agents built engines for four board games.” |
 | Chess climb and versions | “The chess climb shows how strength changed over time on a separate ladder. Open Versions to see what shipped and when.” |

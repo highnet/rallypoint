@@ -25,8 +25,10 @@ const isJwt = (value: string) => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value);
 function isPrivilegedKey(key: string): boolean {
   if (key.startsWith("sb_secret_")) return true;
   if (!isJwt(key)) return false;
+  const encoded = key.split(".")[1];
+  if (!encoded) return false;
   try {
-    const payload = JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
     return payload?.role === "service_role";
   } catch {
     return false;

@@ -19,7 +19,7 @@ const controls = [
   },
   {
     id: 'concurrency',
-    label: 'Sessions at once',
+    label: 'Spawn limit per agent',
     options: ['1', '2', '3', '4', '6', '8'].map((n) => [n, n]),
   },
   {

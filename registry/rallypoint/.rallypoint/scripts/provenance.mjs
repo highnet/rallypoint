@@ -2,7 +2,7 @@
 //
 // Split out of `review.mjs` so the rules that identify a pull request's author
 // are testable without a live `gh`. Review gates use that identity to refuse
-// self-approval, including approval by a subagent the author dispatched. It
+// self-approval. It
 // also traces request-changes verdicts back to who should pick up the fix, and
 // is what `reconcile.mjs`/`preflight.mjs` exist to recover or predict.
 

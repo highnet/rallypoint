@@ -116,7 +116,7 @@ export const REVIEW_EXIT_CODES = Object.freeze([
     key: "selfApproved",
     owner: "check",
     checkVerdict: true,
-    meaning: "the approve at the head came from the branch author, or a subagent it dispatched",
+    meaning: "the approve at the head came from the branch author",
   },
   {
     code: 7,

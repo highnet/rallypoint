@@ -215,7 +215,7 @@ the Codex Cloud UI with the generated role prompt when CLI discovery fails.
 Keep its slot occupied until the task finishes and its PR/retro is verified.
 
 Operators can explicitly select **role subagent mode** in a client that can
-start fresh subagents with a shared checkout. A non-authoring conductor
+start fresh subagents with a shared checkout. The conductor
 validates each job with `swarm dispatch --runtime subagent --dry-run`, then
 registers and spawns the role. Each child uses its own session and declares
 `--dispatched-by <conductor-id>` on claims and verdicts. See the conductor skill

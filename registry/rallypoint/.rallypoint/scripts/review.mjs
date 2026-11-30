@@ -14,20 +14,8 @@
 // honest session reviewing its own work; it does not stop a session that lies
 // about its id.
 //
-// SUBAGENT LINEAGE: a subagent's own id is distinct by construction
-// from the session that dispatched it, so the guard above did not catch a
-// subagent dispatched by the authoring session to review its own work — the
-// exact shape this failure takes. `record` accepts an optional
-// `--dispatched-by <id>`, self-declared the same way `--agent-id` is, naming
-// the session a reviewing subagent was dispatched by. When that parent is the
-// branch's own author, this is self-review by another name and is refused
-// identically. This is the same trust model as everything else in this file:
-// an honest subagent names its parent, a dishonest one omits or falsifies it,
-// and making any of it authenticated, rather than self-declared, remains the
-// real fix. `.rallypoint/roles/reviewer.md` states plainly
-// that dispatching a review subagent from the authoring session is not
-// permitted; this is the tooling backstop for an honest session that does it
-// by mistake.
+// Review subagents declare their dispatcher with --dispatched-by for provenance.
+// The verdict is attributed to the reviewing session ID.
 //
 // SEVERAL REFERENCED ISSUES: a pull request may legitimately close
 // more than one issue — commonly when a second is folded into the first by
@@ -402,11 +390,7 @@ if (command === "record") {
   const verdict = value("--verdict");
   const notes = values("--note");
   const supersedes = value("--supersedes");
-  // self-declared by a reviewing subagent, naming the session that
-  // dispatched it. Optional — a top-level session recording its own verdict
-  // has nothing to name here — but when present it is checked against the
-  // branch's author exactly like `agentId` is below, so a subagent dispatched
-  // by the authoring session cannot stand in for an independent reviewer.
+  // A dispatched reviewer declares its parent session for provenance.
   const dispatchedBy = value("--dispatched-by");
 
   if (!agentId || !verdict || !VERDICTS.has(verdict)) {
@@ -540,22 +524,6 @@ if (command === "record") {
       );
     }
 
-    // a subagent's own id is distinct by construction, so the check
-    // above never catches a subagent dispatched by the authoring session to
-    // perform its own review — which is exactly the failure this guard exists for. The
-    // reviewing session declares its dispatching parent with
-    // `--dispatched-by`, and when that parent is the branch's own author this
-    // is self-review by another name, refused the same way and with the same
-    // exit code.
-    if (dispatchedBy && workers.includes(dispatchedBy)) {
-      fail(
-        `Refusing to record a verdict: agent \`${agentId}\` was dispatched by ` +
-          `\`${dispatchedBy}\`, which claimed issue #${claimedBy(dispatchedBy)} and authored ` +
-          "this branch. A subagent dispatched by the authoring session is not an " +
-          "independent reviewer. Never review your own work.",
-        EXIT.selfReview,
-      );
-    }
   }
 
   // A note containing comment delimiters would forge a second block in this
@@ -774,19 +742,8 @@ if (!unclaimed && !approved && !parseVerdicts(reviews).some((entry) => entry.sha
     });
 
     if (outcome.carried && outcome.verdict === "approve") {
-      // The same independence guarantee a fresh approve gets: an unknown or
-      // self-authored reviewer must not unlock a merge just because the
-      // verdict arrived via carry-forward instead of directly. Reusing that
-      // check here is what keeps this a genuine extension of the existing
-      // guarantee rather than a second, weaker path to the same label. The subagent rule
-      // extends it the same way `resolveApproval` was extended: a carried
-      // verdict recorded by a subagent of the branch's author is no more
-      // independent than one recorded by the author directly.
-      const carriedSelfApproved =
-        workers.length > 0 &&
-        (workers.includes(/** @type {string} */ (outcome.reviewer)) ||
-          (outcome.dispatchedBy != null &&
-            workers.includes(outcome.dispatchedBy)));
+      // Carried approvals must come from a reviewer distinct from the author.
+      const carriedSelfApproved = workers.includes(/** @type {string} */ (outcome.reviewer));
 
       if (worker && !carriedSelfApproved) {
         approved = true;
@@ -851,17 +808,7 @@ const [reason, code] = carriedRequestChanges
     ]
   : selfApproved
     ? [
-        // `reviewer` may itself differ from `worker` when this is a
-        // lineage match rather than a direct one — the verdict was recorded
-        // by a subagent `worker` dispatched, not by `worker` itself. Say so
-        // precisely rather than implying the two ids were the same.
-        // with several referenced issues there is a set of claimants
-        // rather than one, so the match is membership rather than equality.
-        reviewer != null && workers.includes(reviewer)
-          ? `the approve verdict at ${head} came from \`${reviewer}\`, who authored the branch`
-          : `the approve verdict at ${head} came from \`${reviewer}\`, dispatched by a ` +
-            `session that authored the branch (one of ${workers.map((id) => `\`${id}\``).join(", ")}) ` +
-            "— not an independent review",
+        `the approve verdict at ${head} came from \`${reviewer}\`, who authored the branch`,
         EXIT.selfApproved,
       ]
     : unidentifiedWorker

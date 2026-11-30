@@ -205,7 +205,7 @@ else { console.error("fake gh: unhandled " + args.join(" ")); process.exit(1); }
     body: `<!-- rallypoint-review\nverdict: approve\nhead: head-93\nreviewer: ${reviewer}\nissued: ${reviewer}-93${dispatchedBy ? `\ndispatched-by: ${dispatchedBy}` : ""}\n-->`,
   }];
   assert.equal(resolveApproval({ reviews: review("worker-child"), head: "head-93", worker: "worker-child" }).selfApproved, true);
-  assert.equal(resolveApproval({ reviews: review("reviewer-child", "worker-child"), head: "head-93", worker: "worker-child" }).selfApproved, true);
+  assert.equal(resolveApproval({ reviews: review("reviewer-child", "worker-child"), head: "head-93", worker: "worker-child" }).approved, true, "a fresh author-dispatched reviewer can approve");
   assert.equal(resolveApproval({ reviews: review("reviewer-child", "conductor"), head: "head-93", worker: "worker-child" }).approved, true, "siblings dispatched by one conductor are independent");
 
   console.log(

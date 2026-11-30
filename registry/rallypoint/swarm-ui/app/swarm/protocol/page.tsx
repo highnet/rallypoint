@@ -1,24 +1,31 @@
 import type { Metadata } from "next";
 
 import { IssuePr, Verdict } from "../_components/chips";
-import { SessionPrompts } from "../_components/learn";
+import { SessionPrompts, SkillSources } from "../_components/learn";
 import { LoopPromptBuilder } from '../_components/loop-prompt-builder';
 import { RoleTag } from "../_components/role";
 import { Empty, Figures, Gate, PageHead, QueryErrors, Section, TimeAgo, SectionContents, RelatedLinks } from "../_components/states";
 import { cap, formatMinutes, formatNumber, formatPercent, word } from "../_lib/format";
 import { buildSkillPrompts, CONDUCTOR_SKILL, ROLE_ORDER, RULES } from "../_lib/protocol";
-import { getProtocol, getSkills, getSwarmContext } from "../_lib/queries";
+import { getProtocol, getProtocolSkills, getSwarmContext } from "../_lib/queries";
 import { swarmConfig } from "../swarm.config";
 
 export const metadata: Metadata = { title: "Protocol" };
 
-export default async function ProtocolPage() {
+export default async function ProtocolPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { file: selected } = await searchParams;
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
-  const [data, { repo, branch, folders }] = await Promise.all([getProtocol(context.settings), getSkills()]);
+  const [data, { repo, branch, folders, file }] = await Promise.all([
+    getProtocol(context.settings),
+    getProtocolSkills(typeof selected === "string" ? selected : undefined),
+  ]);
   const paths = folders.flatMap(({ entries }) => entries.map(({ path }) => path));
-  const prompts = repo && branch ? buildSkillPrompts(repo, branch, paths, swarmConfig.targets, true)
-    .filter(({ id }) => id !== "genesis" && id !== "steward") : [];
+  const prompts = repo && branch ? buildSkillPrompts(repo, branch, paths, swarmConfig.targets, true) : [];
   const showLoopBuilder = repo && branch && paths.includes(CONDUCTOR_SKILL);
   const m = data.metrics;
 
@@ -34,6 +41,7 @@ export default async function ProtocolPage() {
         { id: "s-roles-in-the-order-a-session-takes-them", label: "Roles" },
         { id: "s-how-it-is-doing", label: "Health" },
         { id: "s-how-it-changes", label: "Changes" },
+        ...(repo ? [{ id: "protocol-files", label: "Rallypoint source" }] : []),
       ]} />
       <QueryErrors errors={data.errors} />
 
@@ -130,8 +138,13 @@ export default async function ProtocolPage() {
         )}
       </Section>
       <p className="rp-soft">{cap(word("sessions"))} working now: {formatNumber(m?.sessions_working)}</p>
+      {repo ? (
+        <Section id="protocol-files" title="Rallypoint source">
+          <SkillSources route="/swarm/protocol" folders={folders} file={file} />
+        </Section>
+      ) : null}
       <RelatedLinks links={[
-        { href: "/swarm/skills", label: "Browse installed skills" },
+        { href: "/swarm/skills", label: "Browse repository skills" },
         { href: "/swarm/rallypoint", label: "See the delivery board" },
         { href: "/swarm/sessions", label: "Read session retros" },
       ]} />

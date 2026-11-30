@@ -164,7 +164,7 @@ export default async function MessagesPage({
       </Section>
       <RelatedLinks links={[
         { href: "/swarm/board", label: "Read the full activity record" },
-        { href: "/swarm/skills", label: "Open an agent session" },
+        { href: "/swarm/protocol#prompts", label: "Open an agent session" },
       ]} />
     </>
   );

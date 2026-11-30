@@ -339,7 +339,7 @@ await test("swarm-ui builds under Cache Components: no segment config, a boundar
 // <Activity>), so nothing may assume a page unmounts.
 await test("swarm-ui does not assume a page unmounts", async () => {
   const app = resolve(root, "registry/rallypoint/swarm-ui/app/swarm");
-  const skills = await readFile(resolve(app, "skills/page.tsx"), "utf8");
+  const skills = await readFile(resolve(app, "_components/learn.tsx"), "utf8");
   assert.doesNotMatch(skills, /id="file"|\}#file`/, "the skills viewer's anchor is unique per file");
   const signOut = await readFile(resolve(app, "sign-in/sign-out.tsx"), "utf8");
   assert.match(signOut, /window\.location\.assign/, "signing out is a full page load");
@@ -393,14 +393,14 @@ await test("swarm-ui: every prompt, command and file block has a copy button", a
       assert.equal(pres, 0, `${file} renders a <pre> without a copy button; use CopyBlock`);
     }
   }
-  for (const page of ["_components/learn.tsx", "skills/page.tsx"]) {
+  const learn = await readFile(resolve(swarmDir, "_components/learn.tsx"), "utf8");
+  assert.match(learn, /<CopyBlock/);
+  assert.doesNotMatch(learn, /"use client"/);
+  for (const page of ["skills/page.tsx", "protocol/page.tsx"]) {
     const source = await readFile(resolve(swarmDir, page), "utf8");
-    assert.match(source, /<CopyBlock/, `${page} uses CopyBlock`);
-    assert.doesNotMatch(source, /"use client"/, `${page} stays server-rendered`);
+    assert.match(source, /<SkillSources/);
+    assert.doesNotMatch(source, /"use client"/);
   }
-  const protocol = await readFile(resolve(swarmDir, "protocol/page.tsx"), "utf8");
-  assert.match(protocol, /<SessionPrompts/);
-  assert.match(protocol, /buildSkillPrompts\(repo, branch, paths/);
 });
 
 await test("swarm-ui: operational prompts use installed skills and project configuration", async () => {

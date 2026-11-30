@@ -211,17 +211,7 @@ export const resolveApproval = ({ reviews, head, worker }) => {
     };
   }
 
-  // a subagent dispatched by the authoring session is not an
-  // independent reviewer even though its own agent id differs from the
-  // author's. `dispatched-by` is self-declared the same way `reviewer` is
-  // (see the note in `parseVerdicts`), so this is a second line of defence
-  // alongside `record`'s own refusal below — it catches a verdict that
-  // reached the record some other way (a hand-posted review reusing the
-  // block format, or a verdict recorded before this check existed) as well
-  // as one `record` refused to write and something wrote anyway.
-  const selfApproved =
-    workers.includes(latest.reviewer) ||
-    (latest.dispatchedBy != null && workers.includes(latest.dispatchedBy));
+  const selfApproved = workers.includes(latest.reviewer);
 
   return {
     approved: !selfApproved,

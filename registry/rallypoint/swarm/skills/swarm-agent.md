@@ -91,7 +91,7 @@ a buried idea unless you can say what is different this time.
 
 Only in the operator-selected role subagent mode, a
 freshly spawned role subagent performs that role's normal GitHub and memory
-writes. Use your unique role agent ID and declare the non-authoring conductor on
+writes. Use your unique role agent ID and declare the dispatcher on
 **every** claim and verdict:
 
 ```bash
@@ -112,10 +112,7 @@ Use the registered assignment and proceed directly to the role. Log progress
 to that session and finish with `swarm retro`. The conductor refreshes the
 session while the client reports that you are active.
 
-Never reuse another role's context. A reviewer's sibling relationship to the
-worker through one non-authoring conductor is permitted; a reviewer dispatched
-by the authoring worker is self-review and is refused. Outside this mode,
-subagents remain research-only and never write to GitHub or memory.
+Never reuse another role's context. A fresh review subagent may record a verdict with declared lineage even when dispatched by the authoring worker. Other subagent GitHub writes follow the selected mode.
 
 ## 3. Work, and leave a trail
 

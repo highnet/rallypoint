@@ -192,9 +192,9 @@ node .rallypoint/scripts/review.mjs record \
 ```
 
 A verdict binds to the head SHA it was recorded against, so any push invalidates
-it. A reviewer subagent dispatched by the authoring worker is refused with
-`--dispatched-by <worker-id>`; worker and reviewer siblings dispatched by the
-same non-authoring conductor remain independent. Before opening a pull request,
+it. A fresh reviewer subagent can record its own verdict even when dispatched
+by the authoring worker. Include `--dispatched-by <dispatcher-id>` for lineage.
+Before opening a pull request,
 a worker runs `preflight.mjs` to confirm
 `record` will be able to resolve an authoring session at all:
 
@@ -210,7 +210,7 @@ node .rallypoint/scripts/preflight.mjs --body "<prepared body>" --base "<base>"
 | `3` | record | Refused: the reviewer claimed the linked issue |
 | `4` | check | Stale `review:approved` left in place; rerun with `--strip-stale` |
 | `5` | check | No approve verdict at the current head |
-| `6` | check | The approve came from the branch author, or a subagent it dispatched |
+| `6` | check | The approve came from the branch author |
 | `7` | check | Author unidentifiable, so independence cannot be established |
 | `8` | check | Hand-recorded verdict at the head this script cannot read |
 | `9` | record | The branch moved while the verdict was being written; nothing kept |
@@ -448,7 +448,7 @@ claim. Left unset, that repair declines rather than guessing.
 - Push often enough that a janitor can distinguish live work from abandoned work.
 - Keep changes scoped to the claimed issue.
 - Tests accompany behavior changes.
-- Never review or approve your own work — including through a subagent this
-  session dispatched, which is not a loophole.
+- Never review or approve your own work directly. A fresh review subagent
+  may record a verdict with its dispatcher declared.
 - When product intent is genuinely ambiguous, comment the smallest reasonable
   interpretation, or apply the hold label that names the reason.

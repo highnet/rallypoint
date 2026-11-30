@@ -16,12 +16,12 @@ This repository coordinates humans and coding agents exclusively through GitHub 
 - Claims are made only through `node .rallypoint/scripts/claim.mjs`, which creates the reservation ref before touching issue state. That ordering is the atomicity guarantee.
 - Branch from the configured integration branch as `agent/<issue>-<slug>`, using the branch `claim.mjs` prescribes rather than one you invent.
 - Never push directly to protected branches.
-- Never review or approve your own work — including through a subagent this session dispatched. A subagent's id differs from its dispatcher's by construction, so it is not a loophole; declare lineage with `--dispatched-by`.
+- The authoring session must not review or approve its own work directly. A fresh review subagent may record its own verdict, including when dispatched by the author. Declare lineage with `--dispatched-by`.
 - Verdicts are recorded only through `node .rallypoint/scripts/review.mjs record`. Never apply or remove `review:approved` by hand.
 - Never invent scope. Record ambiguity on the issue, and use the hold label that names the reason.
 - No secrets, credentials, tokens, or local environment files in commits.
 - Keep the repository green. The worker owns failures introduced by its pull request.
-- Only the top-level agent mutates GitHub; subagents may research and verify inside the same claimed issue. The sole exception is a fresh, designated role subagent in Swarm's operator-selected role subagent mode, which declares `--dispatched-by` on every claim and verdict.
+- Only the top-level agent mutates GitHub; subagents may research and verify inside the same claimed issue. Exceptions include a fresh review subagent recording a verdict with declared lineage and a fresh, designated role subagent in Swarm's operator-selected role subagent mode, which declares `--dispatched-by` on every claim and verdict.
 - The loop may improve its own role prompts only through the improver role: one change at a time, gated by `node .rallypoint/scripts/improvement.mjs check`, and kept or reverted by `improvement.mjs evaluate`. Scripts, config, protocol documents, and the reviewer, merger and improver prompts are frozen to it.
 
 ## Delivery

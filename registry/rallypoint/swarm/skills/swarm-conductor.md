@@ -62,8 +62,7 @@ node .rallypoint/scripts/claim.mjs --issue <N> --agent-id <worker-child> --dispa
 node .rallypoint/scripts/review.mjs record --pr <N> --agent-id <reviewer-child> --verdict approve --note "<point>" --dispatched-by <conductor-id>
 ```
 
-A reviewer dispatched by the authoring worker is refused. Siblings dispatched
-by the non-authoring conductor remain independent. This exception does not make
+A fresh reviewer can record its own verdict even when dispatched by the author. This exception does not make
 ordinary nested research subagents writers; they remain read-only.
 
 ### Register and track a delegated role

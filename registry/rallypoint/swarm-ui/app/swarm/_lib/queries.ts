@@ -452,9 +452,9 @@ export type FleetGraphData = {
  * buried ideas and protocol changes, plus GitHub's issues and pull requests.
  * Any read may fail; the graph then draws what the others returned.
  */
-export async function getFleetGraph(): Promise<FleetGraphData> {
+export async function getFleetGraph(fleet: Promise<FleetRow[]>): Promise<FleetGraphData> {
   const errors: Errors = [];
-  const [sessions, progress, results, versions, buried, changes, github, defaultBranch] = await Promise.all([
+  const [sessions, progress, results, versions, buried, changes, github, defaultBranch, liveSessions] = await Promise.all([
     selectRows("swarm_sessions", { order: "started_at.desc", limit: 500 }),
     selectRows("swarm_progress", { order: "created_at.desc", limit: 1000 }),
     selectRows("swarm_results", { order: "created_at.desc", limit: 500 }),
@@ -463,8 +463,21 @@ export async function getFleetGraph(): Promise<FleetGraphData> {
     selectRows("swarm_protocol_changes", { order: "created_at.desc", limit: 200 }),
     getGithubItems(),
     swarmConfig.integrationBranch ? Promise.resolve(null) : readDefaultBranch(),
+    fleet,
   ]);
-  const sessionRows = take(sessions, [], errors);
+  // Include live sessions even when they started before the retained history.
+  const sessionById = new Map(take(sessions, [], errors).map((row) => [row.id, row]));
+  for (const row of liveSessions) {
+    const history = sessionById.get(row.id);
+    if (history?.ended_at) continue;
+    sessionById.set(row.id, {
+      ...row,
+      status: "working",
+      summary: history?.summary ?? null,
+      ended_at: null,
+    });
+  }
+  const sessionRows = [...sessionById.values()];
   const resultRows = take(results, [], errors);
   const versionRows = take(versions, [], errors);
   const buriedRows = take(buried, [], errors);

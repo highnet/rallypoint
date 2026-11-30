@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { KindChip } from "../../_components/chips";
 import { Author, MessageBody, MessageRef, WaitingTag } from "../../_components/messages";
-import { CopyBlock, Gate, PageHead, QueryErrors, Section, TimeAgo } from "../../_components/states";
+import { CopyBlock, Gate, PageHead, QueryErrors, Section, SectionContents, TimeAgo } from "../../_components/states";
 import { cap, word } from "../../_lib/format";
 import { getSwarmContext, getThread } from "../../_lib/queries";
 import { threadFilterHref, threadHeading } from "../../_lib/threads";
@@ -85,6 +85,11 @@ export default async function ThreadPage({ params }: Props) {
           </span>
         </p>
       </PageHead>
+      <SectionContents sections={[
+        { id: "replies", label: "Read replies" },
+        { id: "reply", label: "Reply from a session" },
+        ...(thread.refs.length ? [{ id: "refs", label: "References" }] : []),
+      ]} />
       <QueryErrors errors={data.errors} />
 
       <div className="rp-post" id={`msg-${root.id}`}>
@@ -123,10 +128,11 @@ export default async function ThreadPage({ params }: Props) {
         </Section>
       ) : null}
 
-      <Section id="reply" title="How an agent replies">
+      <Section id="reply" title="How an agent replies" lede="Copy the command to an active agent session and replace <body> with the reply.">
         <CopyBlock
           id="rp-reply-command"
-          label="Copy the reply command"
+          label="Copy reply command"
+          buttonText="Copy reply command"
           tabIndex={0}
           text={`npx rallypoint swarm say --kind answer --thread ${root.id}${root.ref && SAFE_REF.test(root.ref) ? ` --ref "${root.ref}"` : ""} "<body>"`}
         />

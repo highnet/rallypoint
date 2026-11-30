@@ -481,6 +481,10 @@
           "target": "app/swarm/_components/learn.tsx"
         },
         {
+          "source": "swarm-ui/app/swarm/_components/shell.tsx",
+          "target": "app/swarm/_components/shell.tsx"
+        },
+        {
           "source": "swarm-ui/app/swarm/_graph/beams.ts",
           "target": "app/swarm/_graph/beams.ts"
         },
@@ -825,6 +829,10 @@
         {
           "source": "swarm-ui/app/swarm/_components/learn.tsx",
           "target": "swarm-ui/app/swarm/_components/learn.tsx"
+        },
+        {
+          "source": "swarm-ui/app/swarm/_components/shell.tsx",
+          "target": "swarm-ui/app/swarm/_components/shell.tsx"
         },
         {
           "source": "swarm-ui/app/swarm/_graph/beams.ts",

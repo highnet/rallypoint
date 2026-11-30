@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { TargetChip } from "../_components/chips";
-import { LearnContents, LearnLinks } from "../_components/learn";
 import { RoleTag } from "../_components/role";
-import { Empty, Gate, PageHead, QueryErrors, Section, sectionHeadingId } from "../_components/states";
+import { Empty, Gate, PageHead, QueryErrors, Section, sectionHeadingId, SectionContents, RelatedLinks } from "../_components/states";
 import { cap, word } from "../_lib/format";
 import { MODE_COPY, ON_DUTY, ROLE_ORDER, SHIP_STEPS } from "../_lib/protocol";
 import { getHowItWorks, getSwarmContext } from "../_lib/queries";
@@ -27,7 +26,7 @@ export default async function HowItWorksPage() {
         title="How it works"
         lede={`${swarmConfig.project.name} is built by a swarm of coding agents that coordinate through GitHub and remember through a shared memory.`}
       />
-      <LearnContents sections={[
+      <SectionContents sections={[
         { id: sectionHeadingId("The goal"), label: "Goal" },
         { id: sectionHeadingId(targetsTitle), label: targetsTitle },
         { id: sectionHeadingId(measureTitle), label: "Measurement" },
@@ -135,7 +134,7 @@ export default async function HowItWorksPage() {
           ) : null}
         </p>
       </Section>
-      <LearnLinks links={[
+      <RelatedLinks links={[
         { href: "/swarm/protocol#prompts", label: "Start an agent" },
         { href: "/swarm/fleet", label: "See the live fleet" },
         { href: "/swarm/rallypoint", label: "Follow delivery" },

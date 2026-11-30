@@ -308,7 +308,9 @@ await test("swarm-ui builds under Cache Components: no segment config, a boundar
   assert.match(queries, /getSwarmContext = cache\(async \(\): Promise<SwarmContext> => \{\r?\n  await connection\(\);/, "getSwarmContext waits for a request first");
   const layout = await readFile(resolve(app, "layout.tsx"), "utf8");
   assert.match(layout, /export default function SwarmLayout/, "the layout itself does not await");
-  assert.match(layout, /<Suspense fallback=\{null\}>\s*<TopBarStatus \/>/, "the top bar's request-time part streams in its own boundary");
+  assert.match(layout, /<SwarmShell>/, "the layout delegates to the shared shell");
+  const shell = await readFile(resolve(app, "_components/shell.tsx"), "utf8");
+  assert.match(shell, /<Suspense fallback=\{null\}>\s*<TopBarStatus \/>/, "the top bar's request-time part streams in its own boundary");
   const nav = await readFile(resolve(app, "_components/nav.tsx"), "utf8");
   assert.match(nav, /<Suspense fallback=\{<NavLinks \{\.\.\.props\} pathname=\{null\} \/>\}>/, "usePathname() sits behind a Suspense boundary");
   const manifest = JSON.parse(await readFile(resolve(root, "registry/manifest.json"), "utf8"));
@@ -328,8 +330,8 @@ await test("swarm-ui does not assume a page unmounts", async () => {
   assert.doesNotMatch(skills, /id="file"|\}#file`/, "the skills viewer's anchor is unique per file");
   const signOut = await readFile(resolve(app, "sign-in/sign-out.tsx"), "utf8");
   assert.match(signOut, /window\.location\.assign/, "signing out is a full page load");
-  const layout = await readFile(resolve(app, "layout.tsx"), "utf8");
-  assert.doesNotMatch(layout, /action=\{signOut\}/, "the top bar signs out through <SignOut>");
+  const shell = await readFile(resolve(app, "_components/shell.tsx"), "utf8");
+  assert.doesNotMatch(shell, /action=\{signOut\}/, "the top bar signs out through <SignOut>");
 });
 
 await test("swarm.css keeps the main column's padding when a hidden overview stays mounted", async () => {
@@ -345,7 +347,7 @@ await test("swarm.css keeps the main column's padding when a hidden overview sta
 
 await test("swarm-ui: one header badge — Live while a session works, Idle otherwise", async () => {
   const swarmDir = resolve(root, "registry/rallypoint/swarm-ui/app/swarm");
-  const layout = await readFile(resolve(swarmDir, "layout.tsx"), "utf8");
+  const layout = await readFile(resolve(swarmDir, "_components/shell.tsx"), "utf8");
   assert.doesNotMatch(layout, /\{working\} working\r?\n/, "the activity badge no longer reads \"N working\"");
   assert.match(layout, /className="rp-live rp-live-on"[\s\S]*?\r?\n\s*Live\r?\n/, "a working swarm reads Live");
   assert.match(layout, /className="rp-live"[\s\S]*?\r?\n\s*Idle\r?\n/, "an idle swarm reads Idle");
@@ -472,7 +474,7 @@ await test("message board: threads group replies of replies under their root, ne
   assert.equal(cycle.length, 1, "a thread_id cycle cannot loop forever");
 });
 
-await test("message board: kind and ref filters come from the URL and match whole threads", () => {
+await test("message board: kind, ref and waiting filters come from the URL and match whole threads", () => {
   const built = threads.buildThreads([
     msg(1, 0, { kind: "question", ref: "PR #12" }),
     msg(2, 1, { thread_id: 1, kind: "answer" }),
@@ -480,14 +482,17 @@ await test("message board: kind and ref filters come from the URL and match whol
   ]);
   assert.deepEqual(threads.parseThreadFilter({ kind: "answer", ref: "12" }), { kind: "answer", ref: "#12" });
   assert.deepEqual(threads.parseThreadFilter({ kind: "nonsense", ref: ["#7", "8"] }), { ref: "#7" });
+  assert.deepEqual(threads.parseThreadFilter({ state: "waiting" }), { waiting: true });
   assert.deepEqual(threads.parseThreadFilter({}), {});
   const ids = (filter) => threads.filterThreads(built, filter).map((t) => t.root.id);
   assert.deepEqual(ids({ kind: "answer" }), [1], "a kind matches when any message in the thread has it");
   assert.deepEqual(ids({ kind: "proposal" }), [3]);
+  assert.deepEqual(ids({ waiting: true }), [3], "only the proposal is still waiting");
   assert.deepEqual(ids({ ref: "#12" }), [1], "`PR #12` and `12` are the same ref");
   assert.deepEqual(ids({ ref: "#7" }), [3], "a ref cited only in the body counts");
   assert.deepEqual(ids({ kind: "question", ref: "#7" }), []);
   assert.equal(threads.threadFilterHref({ kind: "question", ref: "#12" }), "/swarm/messages?kind=question&ref=12");
+  assert.equal(threads.threadFilterHref({ waiting: true, ref: "#7" }), "/swarm/messages?ref=7&state=waiting");
   assert.equal(threads.threadFilterHref({}), "/swarm/messages");
   assert.deepEqual(threads.refCounts(built), [["#7", 1], ["#12", 1]]);
   assert.equal(threads.kindCounts(built).question, 1);

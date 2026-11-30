@@ -1,33 +1,4 @@
-import Link from "next/link";
-
 import { CopyBlock, Empty, Section } from "./states";
-
-type SectionLink = { id: string; label: string };
-
-export function LearnContents({ sections }: { sections: SectionLink[] }) {
-  if (sections.length === 0) return null;
-  return (
-    <nav aria-label="On this page" className="rp-learn-contents">
-      <ul>
-        {sections.map(({ id, label }) => (
-          <li key={id}><a href={`#${id}`}>{label}</a></li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
-export function LearnLinks({ links }: { links: Array<{ href: string; label: string }> }) {
-  return (
-    <nav aria-label="Continue exploring" className="rp-learn-contents">
-      <ul>
-        {links.map(({ href, label }) => (
-          <li key={href}><Link href={href}>{label}</Link></li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
 
 export function SessionPrompts({
   prompts,

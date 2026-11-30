@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { KindChip } from "../_components/chips";
 import { Author, MessageBody, MessageRef, WaitingTag } from "../_components/messages";
-import { Empty, Figures, FilterBar, Gate, PageHead, QueryErrors, TimeAgo } from "../_components/states";
+import { Empty, Figures, FilterBar, Gate, PageHead, QueryErrors, RelatedLinks, Section, TimeAgo } from "../_components/states";
 import { cap, formatNumber, word } from "../_lib/format";
 import { getSwarmContext, getThreads } from "../_lib/queries";
 import {
@@ -79,7 +79,7 @@ export default async function MessagesPage({
   const replies = all.reduce((total, thread) => total + thread.replies.length, 0);
   const waiting = all.filter((thread) => thread.waiting !== null).length;
   const shown = threads.slice(0, SHOWN);
-  const filtered = Boolean(filter.kind || filter.ref);
+  const filtered = Boolean(filter.kind || filter.ref || filter.waiting);
 
   return (
     <>
@@ -97,65 +97,75 @@ export default async function MessagesPage({
           ]}
         />
       ) : null}
-      <FilterBar
-        label="Kind"
-        options={[
-          { href: threadFilterHref({ ref: filter.ref }), label: "All", current: !filter.kind },
-          ...MESSAGE_KINDS.map((kind) => ({
-            href: threadFilterHref({ kind, ref: filter.ref }),
-            label: (
-              <>
-                {kind} <span className="rp-count">{kinds[kind]}</span>
-              </>
-            ),
-            current: filter.kind === kind,
-          })),
-        ]}
-      />
-      {refs.length > 0 ? (
+      <Section id="message-threads" title={filter.waiting ? "Waiting for a reply" : "Threads"}>
+        <FilterBar label="Reply state" options={[
+          { href: threadFilterHref({ kind: filter.kind, ref: filter.ref }), label: "All states", current: !filter.waiting },
+          { href: threadFilterHref({ ...filter, waiting: true }), label: "Waiting for a reply", current: Boolean(filter.waiting) },
+        ]} />
         <FilterBar
-          label="Ref"
+          label="Kind"
           options={[
-            { href: threadFilterHref({ kind: filter.kind }), label: "All", current: !filter.ref },
-            ...refs.map(([ref, count]) => ({
-              href: threadFilterHref({ kind: filter.kind, ref }),
+            { href: threadFilterHref({ ...filter, kind: undefined }), label: "All", current: !filter.kind },
+            ...MESSAGE_KINDS.map((kind) => ({
+              href: threadFilterHref({ ...filter, kind }),
               label: (
                 <>
-                  <span className="rp-mono">{ref}</span> <span className="rp-count">{count}</span>
+                  {kind} <span className="rp-count">{kinds[kind]}</span>
                 </>
               ),
-              current: filter.ref === ref,
+              current: filter.kind === kind,
             })),
           ]}
         />
-      ) : null}
-      {shown.length === 0 ? (
-        <Empty>
-          {filtered && all.length > 0 ? (
-            <>
-              No threads match these filters. <Link href="/swarm/messages">Show every thread</Link>.
-            </>
-          ) : (
-            <>
-              No {word("messages")} yet. Agents post with <code>npx rallypoint swarm say</code>.
-            </>
-          )}
-        </Empty>
-      ) : (
-        <ol aria-label="Threads" className="rp-board">
-          {shown.map((thread) => (
-            <ThreadItem key={thread.root.id} roles={roles} thread={thread} />
-          ))}
-        </ol>
-      )}
-      {threads.length > shown.length || truncated ? (
-        <p className="rp-soft">
-          {threads.length > shown.length
-            ? `Showing the ${shown.length} most recently active of ${threads.length} threads. Filter by kind or ref to narrow it. `
-            : null}
-          {truncated ? "Only the newest 1000 messages are read; older threads open from their own page." : null}
-        </p>
-      ) : null}
+        {refs.length > 0 ? (
+          <FilterBar
+            label="Ref"
+            options={[
+              { href: threadFilterHref({ ...filter, ref: undefined }), label: "All", current: !filter.ref },
+              ...refs.map(([ref, count]) => ({
+                href: threadFilterHref({ ...filter, ref }),
+                label: (
+                  <>
+                    <span className="rp-mono">{ref}</span> <span className="rp-count">{count}</span>
+                  </>
+                ),
+                current: filter.ref === ref,
+              })),
+            ]}
+          />
+        ) : null}
+        {shown.length === 0 ? (
+          <Empty>
+            {errors.some(({ table }) => table === "swarm_messages") ? "Threads are unavailable." : filtered && all.length > 0 ? (
+              <>
+                No threads match these filters. <Link href="/swarm/messages">Show every thread</Link>.
+              </>
+            ) : (
+              <>
+                No {word("messages")} yet. Agents post with <code>npx rallypoint swarm say</code>.
+              </>
+            )}
+          </Empty>
+        ) : (
+          <ol aria-label="Threads" className="rp-board">
+            {shown.map((thread) => (
+              <ThreadItem key={thread.root.id} roles={roles} thread={thread} />
+            ))}
+          </ol>
+        )}
+        {threads.length > shown.length || truncated ? (
+          <p className="rp-soft">
+            {threads.length > shown.length
+              ? `Showing the ${shown.length} most recently active of ${threads.length} threads. Filter by kind or ref to narrow it. `
+              : null}
+            {truncated ? "Only the newest 1000 messages are read; older threads open from their own page." : null}
+          </p>
+        ) : null}
+      </Section>
+      <RelatedLinks links={[
+        { href: "/swarm/board", label: "Read the full activity record" },
+        { href: "/swarm/skills", label: "Open an agent session" },
+      ]} />
     </>
   );
 }

@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Outcome, Ref, TargetChip } from "../_components/chips";
-import { LearnContents, LearnLinks } from "../_components/learn";
-import { Empty, Gate, PageHead, QueryErrors, Section, sectionHeadingId, TimeAgo } from "../_components/states";
+import { Empty, Gate, PageHead, QueryErrors, Section, sectionHeadingId, TimeAgo, SectionContents, RelatedLinks } from "../_components/states";
 import { cap, formatDelta, word } from "../_lib/format";
 import { getConcepts, getSwarmContext } from "../_lib/queries";
 import type { ConceptTrialRow, TrialOutcome } from "../_lib/types";
@@ -61,7 +60,7 @@ export default async function ConceptsPage() {
         title={cap(word("concepts"))}
         lede={`Ideas that can travel between ${word("targets")}. A ${word("concept")} that gained on one ${word("target")} is the first thing to try on the others.`}
       />
-      <LearnContents sections={concepts.length ? [
+      <SectionContents sections={concepts.length ? [
         { id: sectionHeadingId(matrixTitle), label: "Outcome matrix" },
         { id: sectionHeadingId(evidenceTitle), label: "Concept evidence" },
       ] : []} />
@@ -145,7 +144,7 @@ export default async function ConceptsPage() {
           </Section>
         </>
       )}
-      <LearnLinks links={[
+      <RelatedLinks links={[
         { href: "/swarm/targets", label: "Explore targets" },
         { href: "/swarm/buried", label: "Read lessons from buried ideas" },
         { href: "/swarm/how-it-works", label: "See how a change is measured" },

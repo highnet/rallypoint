@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
 import { IssuePr, Verdict } from "../_components/chips";
-import { LearnContents, LearnLinks, SessionPrompts } from "../_components/learn";
+import { SessionPrompts } from "../_components/learn";
 import { RoleTag } from "../_components/role";
-import { Empty, Figures, Gate, PageHead, QueryErrors, Section, TimeAgo } from "../_components/states";
+import { Empty, Figures, Gate, PageHead, QueryErrors, Section, TimeAgo, SectionContents, RelatedLinks } from "../_components/states";
 import { cap, formatMinutes, formatNumber, formatPercent, word } from "../_lib/format";
 import { buildSkillPrompts, ROLE_ORDER, RULES } from "../_lib/protocol";
 import { getProtocol, getSkills, getSwarmContext } from "../_lib/queries";
@@ -26,7 +26,7 @@ export default async function ProtocolPage() {
         title="Protocol"
         lede="The rules the swarm works by, and how it changes them. Each session does one job, another agent checks every change, and each session leaves a retro for the next improvement."
       />
-      <LearnContents sections={[
+      <SectionContents sections={[
         { id: "prompts", label: "Start a session" },
         { id: "s-rules-that-do-not-bend", label: "Rules" },
         { id: "s-roles-in-the-order-a-session-takes-them", label: "Roles" },
@@ -118,7 +118,7 @@ export default async function ProtocolPage() {
         )}
       </Section>
       <p className="rp-soft">{cap(word("sessions"))} working now: {formatNumber(m?.sessions_working)}</p>
-      <LearnLinks links={[
+      <RelatedLinks links={[
         { href: "/swarm/skills", label: "Browse installed skills" },
         { href: "/swarm/rallypoint", label: "See the delivery board" },
         { href: "/swarm/sessions", label: "Read session retros" },

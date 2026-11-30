@@ -141,7 +141,7 @@ node .rallypoint/scripts/claim.mjs \
 The script takes the highest-priority claimable issue. Pass `--issue <N>` only
 when an operator names a specific one — and pass it as a flag, never as a bare
 number, which is refused outright rather than silently claiming something else.
-A designated role subagent in Swarm's explicitly labelled Codex Cloud fallback
+A designated role subagent in Swarm's operator-selected role subagent mode
 also passes `--dispatched-by <conductor-id>`; the claim comment retains that
 lineage. Ordinary workers omit it.
 

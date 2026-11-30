@@ -81,9 +81,9 @@ Before changing anything for a target, read its playbook
 playbook and the buried ideas are what earlier sessions learned. Do not retry
 a buried idea unless you can say what is different this time.
 
-### Codex Cloud role-subagent fallback
+### Role subagent mode
 
-Only in the conductor's explicitly labelled weaker-independence fallback, a
+Only in the operator-selected role subagent mode, a
 freshly spawned role subagent performs that role's normal GitHub and memory
 writes. Use your unique role agent ID and declare the non-authoring conductor on
 **every** claim and verdict:
@@ -184,7 +184,7 @@ and the minutes lost.
    only.
 4. Each role runs as its own session. Subagents help inside one role and never
    write to GitHub or to memory, except for designated fresh role subagents in
-   the explicitly labelled Codex Cloud fallback, with lineage on every claim
+   operator-selected role subagent mode, with lineage on every claim
    and verdict.
 5. The referee measures every change that has a measure. A losing change is
    buried with its numbers, never merged.

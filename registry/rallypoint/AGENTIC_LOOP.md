@@ -21,7 +21,7 @@ This repository coordinates humans and coding agents exclusively through GitHub 
 - Never invent scope. Record ambiguity on the issue, and use the hold label that names the reason.
 - No secrets, credentials, tokens, or local environment files in commits.
 - Keep the repository green. The worker owns failures introduced by its pull request.
-- Only the top-level agent mutates GitHub; subagents may research and verify inside the same claimed issue. The sole exception is a fresh, designated role subagent in Swarm's explicitly labelled Codex Cloud weaker-independence fallback, which declares `--dispatched-by` on every claim and verdict.
+- Only the top-level agent mutates GitHub; subagents may research and verify inside the same claimed issue. The sole exception is a fresh, designated role subagent in Swarm's operator-selected role subagent mode, which declares `--dispatched-by` on every claim and verdict.
 - The loop may improve its own role prompts only through the improver role: one change at a time, gated by `node .rallypoint/scripts/improvement.mjs check`, and kept or reverted by `improvement.mjs evaluate`. Scripts, config, protocol documents, and the reviewer, merger and improver prompts are frozen to it.
 
 ## Delivery

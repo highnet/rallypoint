@@ -37,13 +37,18 @@ session and uses the same lease, slot, budget and retro checks below.
   open a separate task in the Codex Cloud UI with the same role prompt and
   track it until it finishes.
 
-## Codex Cloud subagent fallback — weaker independence
+## Role subagent mode
 
-Use this only when the operator explicitly chooses it because separate Cloud
-tasks are unavailable through `openai/codex#50182`. Start one conductor task in
-the Cloud UI with this skill. The conductor only surveys, dispatches, waits and
-verifies: it never edits code, claims an issue, opens a PR, records a verdict or
-writes role memory.
+Use this mode when the operator explicitly chooses role subagents and the
+client can spawn a fresh context with access to the same checkout and session
+file. Start a separate conductor session that has not authored the work.
+The conductor surveys, dispatches, waits and verifies. It never edits code,
+claims an issue, opens a PR or records a verdict.
+
+Validate repository readiness with `swarm doctor`. For each job, use
+`swarm dispatch --runtime subagent --dry-run --dispatched-by <conductor-id>`
+with the role, unique agent ID, and exact item and target as applicable.
+This returns a role prompt without launching a process or writing memory.
 
 For every role, spawn a **new role subagent with fresh context** and a unique
 role agent ID. Request zero inherited turns where the client exposes that
@@ -64,7 +69,11 @@ ordinary nested research subagents writers; they remain read-only.
 ### Register and track a delegated role
 
 When dispatching through a client subagent tool (including Copilot), use a
-fresh agent ID for every role invocation. Before starting the child, register
+fresh agent ID for every role invocation. After the dry run, acquire the
+lease with `node .rallypoint/scripts/lease.mjs --role <role> --agent-id <child-id>`
+for merger, fixer, reviewer, planner or janitor. Include `--pr <N>` for a
+pull request. If the lease is refused, do not start the child. Before
+starting the child, register
 its assignment in Swarm memory using a dedicated session file:
 
 ```sh
@@ -92,6 +101,10 @@ Start tracking immediately after dispatch, and use the child's status from
 the client tool. Stop refreshing when the child exits or is cancelled. A retro
 ends the session. If the launch fails or the child exits without a retro, run
 `end --abandon` with the same environment if the session file still exists.
+Verify the child's retro and, for a worker, its recorded PR before releasing
+the slot and any lease. Release a lease using the original lease command
+with `--release` after verified completion or a confirmed launch failure.
+For an uncertain exit, inspect the session and item before retrying.
 If the conductor disappears, the fleet's heartbeat expiry removes the session
 from the live view and preserves its history.
 

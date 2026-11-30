@@ -46,6 +46,12 @@ idea with its numbers, a hand-off message.
    checkout. Run the watcher where you ran `swarm prepare`. The watcher exits
    when the shell exits or the session is no longer working.
 
+If your role permits delegation, use the per-agent spawn limit supplied by
+your dispatcher, or `conductor.concurrency` from the project config for a
+standalone session. Count your directly spawned subagents and subsessions
+together, from launch until completion or confirmed launch failure. Pass the
+effective limit to any children you start.
+
 ## 2. Take your role
 
 Skip this step if `prepare --role` already named it.

@@ -28,6 +28,9 @@ requests, labels, reviews, merges. Swarm adds:
 | Running a fleet | The orchestrator dispatches one session per role | The orchestrator runs as the conductor `/loop`: one session per role and target, with memory, concurrency, budget and escalation |
 | Watching it | GitHub | Optional swarm UI: a route scaffold your project grows into its own frontend |
 
+`conductor.concurrency` limits how many direct child sessions and subagents
+each agent can have in flight at once. Each agent tracks its own slots.
+
 ## Files
 
 | Path | What it is | Improver may edit |

@@ -478,8 +478,8 @@ export default function SwarmPage() {
             <div className="conductor-layout">
               <dl className="conductor-spec">
                 <div>
-                  <dt>Concurrency</dt>
-                  <dd>How many sessions run at once: 1, 2, 3, 4, 6 or 8.</dd>
+                  <dt>Spawn limit per agent</dt>
+                  <dd>Maximum direct child sessions or subagents in flight per agent: 1, 2, 3, 4, 6 or 8.</dd>
                 </div>
                 <div>
                   <dt>Budget</dt>

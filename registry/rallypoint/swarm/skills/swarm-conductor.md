@@ -114,8 +114,14 @@ from the live view and preserves its history.
    fleet, the metrics and the conductor settings from `.rallypoint/swarm.json`
    (`conductor.concurrency`, `budget`, `focus`). The operator's prompt
    overrides those settings for this run.
-2. Count live sessions from `fleet`. If it is at `concurrency`, do nothing
-   this tick.
+2. Apply `conductor.concurrency` per spawning agent. Track only the
+   subagents and subsessions you directly start, across ticks and runtimes.
+   Reserve a slot before submitting a launch. Release it when the launch
+   definitively fails or the child finishes. Dispatch up to the remaining
+   slots. Use `fleet` to see project activity and avoid duplicate work.
+   Independently launched sessions, other agents' children, and your own
+   children's descendants are outside your slot count. Pass the effective
+   limit to each child so it can apply the same rule to any permitted delegation.
 3. Choose dispatches, finishing first: mergers, then fixers, then reviewers,
    then the improver, then workers, then the planner, then the janitor.
    Focus shifts the balance:
@@ -129,6 +135,7 @@ from the live view and preserves its history.
    files with `swarm dispatch --runtime <runtime> --role <role> --agent <unique role agent id> --dry-run`.
    Add `--issue <N>` for a worker or `--pr <N>` for a merger, fixer or reviewer.
    Add `--target <target>` if the job was chosen from a target queue.
+   Include `--spawn-limit <N>` on structured dispatches when the operator overrides the configured limit.
    If validation fails, do not dispatch the job. The real `swarm dispatch`
    acquires the role lease with the role agent's ID before starting the client;
    a refused lease means nothing is launched. Workers instead use the atomic

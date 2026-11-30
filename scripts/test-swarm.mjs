@@ -647,12 +647,12 @@ if (process.features.typescript) {
     assert.equal(one.branch, "agent/1-item-1", "the branch claim.mjs prescribes");
     assert.equal(input.workItems.find((w) => w.id === "issue-2").pr, 5, "joined by Closes #2");
     assert.equal(input.workItems.find((w) => w.id === "issue-7").sector, "web");
-    const ada = input.agents.find((a) => a.id === "ada");
+    const ada = input.agents.find((a) => a.id === "s1");
     assert.equal(ada.status, "working");
-    assert.equal(ada.role, "worker", "the latest session's role");
+    assert.equal(ada.role, "worker", "the session's role");
     assert.equal(ada.workItem, "issue-1");
     assert.equal(ada.activity, "Token bucket in place");
-    assert.equal(input.agents.find((a) => a.id === "bo").status, "idle", "working but silent for over two hours");
+    assert.equal(input.agents.find((a) => a.id === "s2").status, "idle", "working but silent for over two hours");
     const ids = new Set(input.events.map((e) => e.id));
     for (const id of ["session:s1:start", "progress:1", "result:7", "version:3", "buried:4", "protocol:2", "gh:pr:5:changes", "gh:pr:6:merged", "gh:issue:1:claimed"])
       assert.ok(ids.has(id), `event ${id}`);
@@ -667,6 +667,23 @@ if (process.features.typescript) {
     const whole = planReplay(graph.flows, graph.hubId, { mode: "all" });
     assert.equal(whole.flows.length, graph.flows.length, "the whole run replays every flow");
     assert.equal(whole.startAt, graph.flows[0].at);
+  });
+
+  await test("fleet counts overlapping live sessions on one issue even after the work merges", () => {
+    const input = toSwarmInput({
+      ...empty, now: NOW, integrationBranch: "main", targets: [target("api")],
+      github: [gh(1, { labels: labels("target:api"), state: "closed", stateReason: "completed", closedAt: ago(0.05) })],
+      sessions: [
+        session("worker", { agent: "shared display name", role: "worker", issue: 1, status: "working", last_seen_at: ago(0.01), ended_at: null }),
+        session("merger", { agent: "shared display name", role: "merger", issue: 1, status: "working", last_seen_at: ago(0.02), ended_at: null }),
+        session("reviewer", { agent: "shared display name", role: "reviewer", issue: 1 }),
+      ],
+      progress: [{ id: 1, session_id: "merger", note: "Merged", created_at: ago(0.02) }],
+    });
+    const graph = buildSwarmGraph(input, { hideIdleAgents: true });
+    assert.equal(graph.totals.live, 2);
+    assert.deepEqual(graph.nodes.filter((node) => node.kind === "agent").map((node) => node.agent.id), ["merger", "worker"]);
+    assert.equal(input.events.find((event) => event.id === "progress:1").agent, "merger");
   });
 
   await test("fleet graph degrades: no GitHub, no memory, one target", () => {
@@ -1642,6 +1659,35 @@ if (args[0] === "--cloud") {
     } finally {
       await writeFile(role, contents);
     }
+  });
+
+  await test("delegated roles register, heartbeat and finish independently on the same issue", async () => {
+    const roleArgs = ["--target", "api", "--issue", "5"];
+    const open = async (agent, role) => {
+      const extraEnv = {
+        RALLYPOINT_SWARM_SESSION: "",
+        RALLYPOINT_SWARM_SESSION_PATH: resolve(fixture, ".git", "rallypoint-swarm", "dispatched", `${agent}.json`),
+      };
+      const { session } = JSON.parse(await rp([
+        "swarm", "prepare", "--agent", agent, "--role", role, ...roleArgs, "--json",
+      ], { extraEnv }));
+      return { extraEnv, row: db.swarm_sessions.find((entry) => entry.id === session.id) };
+    };
+    const worker = await open("delegated-worker", "worker");
+    const reviewer = await open("delegated-reviewer", "reviewer");
+    assert.notEqual(worker.row.id, reviewer.row.id);
+    assert.equal(worker.row.issue, reviewer.row.issue);
+    worker.row.last_seen_at = new Date(Date.now() - 9 * 60_000).toISOString();
+    const seen = worker.row.last_seen_at;
+    await rp(["swarm", "heartbeat"], worker);
+    assert.ok(worker.row.last_seen_at > seen);
+    await rp(["swarm", "log", "Reviewing the shared issue"], reviewer);
+    assert.equal(db.swarm_progress.at(-1).session_id, reviewer.row.id);
+    await rp(["swarm", "retro", "--well", "Review complete"], reviewer);
+    assert.equal(reviewer.row.status, "ended");
+    assert.equal(worker.row.status, "working");
+    await rp(["swarm", "end", "--abandon"], worker);
+    assert.equal(worker.row.status, "abandoned");
   });
 
   // A conductor dispatches each session for a role it already chose, and the

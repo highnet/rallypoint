@@ -16,7 +16,11 @@ export const metadata: Metadata = { title: "Fleet" };
 export default async function FleetPage() {
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
-  const [{ fleet, errors }, graph] = await Promise.all([getFleet(), getFleetGraph()]);
+  const readings = getFleet();
+  const [{ fleet, errors }, graph] = await Promise.all([
+    readings,
+    getFleetGraph(readings.then(({ fleet }) => fleet)),
+  ]);
   // One panel for every failed read, the table's and the graph's.
   const failed = [...errors, ...graph.errors];
   const historyUnavailable = graph.errors.some(({ table }) => table === "swarm_sessions");

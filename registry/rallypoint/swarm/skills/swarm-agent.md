@@ -14,7 +14,8 @@ idea with its numbers, a hand-off message.
    `.rallypoint/swarm.json`.
 2. Run `swarm doctor`. If it fails, stop and report what failed. Never invent
    a workaround for a missing secret or schema.
-3. Open your session.
+3. Open your session, or use the registered session supplied by the conductor
+   for a delegated role.
    - **Dispatched for a job** (your prompt names a role, and maybe a target,
      an issue or a pull request): pass all of it, and skip `swarm next`.
 
@@ -91,6 +92,19 @@ writes. Use your unique role agent ID and declare the non-authoring conductor on
 node .rallypoint/scripts/claim.mjs --issue <N> --agent-id <worker-child> --dispatched-by <conductor-id>
 node .rallypoint/scripts/review.mjs record --pr <N> --agent-id <reviewer-child> --verdict approve --note "<point>" --dispatched-by <conductor-id>
 ```
+
+For a delegated role with a session path supplied by the conductor, use that
+absolute path for every Swarm and Rallypoint command, including commands run
+from a worktree. In every shell, set:
+
+```sh
+unset RALLYPOINT_SWARM_SESSION
+export RALLYPOINT_SWARM_SESSION_PATH='<absolute session path from conductor>'
+```
+
+Use the registered assignment and proceed directly to the role. Log progress
+to that session and finish with `swarm retro`. The conductor refreshes the
+session while the client reports that you are active.
 
 Never reuse another role's context. A reviewer's sibling relationship to the
 worker through one non-authoring conductor is permitted; a reviewer dispatched

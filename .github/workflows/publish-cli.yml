@@ -90,14 +90,14 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           for attempt in $(seq 1 40); do
-            if [ "$(npm view "rallypoint@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            if [ "$(npm exec --yes --fetch-retries=0 --fetch-timeout=10000 --package "rallypoint@$VERSION" -- rallypoint --version 2>/dev/null)" = "$VERSION" ]; then
               echo "rallypoint@$VERSION is on npm."
               exit 0
             fi
-            echo "Waiting for rallypoint@$VERSION on npm (attempt $attempt/40)…"
+            echo "Waiting for the rallypoint@$VERSION tarball on npm (attempt $attempt/40)…"
             sleep 15
           done
-          echo "::error title=Smoke test::rallypoint@$VERSION did not appear on npm within 10 minutes"
+          echo "::error title=Smoke test::rallypoint@$VERSION could not be installed after 40 attempts"
           exit 1
 
       - name: Smoke test the published CLI

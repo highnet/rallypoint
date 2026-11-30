@@ -76,7 +76,8 @@ starting the child, register
 its assignment in Swarm memory using a dedicated session file:
 
 ```sh
-session_path="$(git rev-parse --path-format=absolute --git-common-dir)/rallypoint-swarm/dispatched/<agent-id>.json"
+session_dir="$(mktemp -d "${TMPDIR:-/tmp}/rallypoint-dispatch.XXXXXX")"
+session_path="$session_dir/session.json"
 RALLYPOINT_SWARM_SESSION= RALLYPOINT_SWARM_SESSION_PATH="$session_path" \
   node .rallypoint/swarm/swarm.mjs prepare --agent <agent-id> --role <role>
 ```

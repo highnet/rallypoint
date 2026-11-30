@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
+import { NextLink } from "../_components/bands";
 import { Ref, TargetChip } from "../_components/chips";
-import { Empty, Gate, PageHead, QueryErrors } from "../_components/states";
-import { TimeAgo } from "../_components/states";
-import { cap, formatScore, shortSha, word } from "../_lib/format";
+import { Empty, Figures, Gate, PageHead, QueryErrors, Section, TimeAgo } from "../_components/states";
+import { cap, formatNumber, formatScore, shortSha, word } from "../_lib/format";
 import { getSwarmContext, getVersions } from "../_lib/queries";
 
 export const metadata: Metadata = { title: cap(word("versions")) };
@@ -12,6 +12,7 @@ export default async function VersionsPage() {
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
   const { versions, errors } = await getVersions();
+  const newest = versions[0];
   const anyScore = versions.some((row) => row.score !== null);
 
   return (
@@ -21,10 +22,19 @@ export default async function VersionsPage() {
         lede={`Every ${word("version")} ${word("shipped")}: recorded by the merger after the pull request merged.`}
       />
       <QueryErrors errors={errors} />
+      {newest ? (
+        <Figures items={[
+          { label: "Latest " + word("version"), value: newest.version },
+          { label: "Recorded", value: <TimeAgo at={newest.created_at} /> },
+          { label: "Shown in history", value: formatNumber(versions.length) },
+        ]} />
+      ) : null}
+      <Section title="Release history">
       {versions.length === 0 ? (
         <Empty>
-          Nothing {word("shipped")} yet. The merger records a {word("version")} with{" "}
-          <code>npx rallypoint swarm ship</code>.
+          {errors.length ? "The release history is unavailable." : (
+            <>Nothing {word("shipped")} yet. The merger records a {word("version")} with <code>npx rallypoint swarm ship</code>.</>
+          )}
         </Empty>
       ) : (
         <table className="rp-table rp-reflow">
@@ -41,7 +51,7 @@ export default async function VersionsPage() {
           </thead>
           <tbody>
             {versions.map((row) => (
-              <tr key={row.id}>
+              <tr id={`version-${row.id}`} key={row.id}>
                 <td className="rp-mono" data-label={cap(word("version"))}>
                   {row.version}
                 </td>
@@ -64,6 +74,8 @@ export default async function VersionsPage() {
           </tbody>
         </table>
       )}
+      </Section>
+      <p><NextLink href="/swarm/news">Read release updates</NextLink></p>
     </>
   );
 }

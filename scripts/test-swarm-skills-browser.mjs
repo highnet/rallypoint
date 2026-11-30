@@ -22,6 +22,16 @@ const skillPath = (role) => `.rallypoint/swarm/skills/swarm-${role}.md`;
 const sourceText = "# Fixture skill\n\nFollow the installed role.";
 let conceptState = "recorded";
 let privateMode = false;
+let resultsState = "recorded";
+const version = {
+  id: 11, target: "main", version: "v1.2.3", score: 9, pr: 43,
+  commit_sha: "23456789", notes: "Consolidated the checks.", created_at: "2026-05-03T00:00:00Z",
+};
+const burial = {
+  id: 12, target: "main", idea: "Precompute on every request", issue: 44, pr: null,
+  concept: "reuse-work", reason: "Extra work per request", lesson: "Cache between requests.",
+  numbers: { checks: "3 of 4" }, created_at: "2026-05-04T00:00:00Z",
+};
 const mock = createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://localhost");
   response.setHeader("content-type", "application/json");
@@ -47,6 +57,22 @@ const mock = createServer((request, response) => {
     response.end(JSON.stringify([
       { id: 1, concept_id: "reuse-work", target: "main", outcome: "gained", delta: 4, ref: "#42", created_at: "2026-05-02T00:00:00Z" },
     ]));
+  } else if (pathname.endsWith("/swarm_versions") || pathname.endsWith("/swarm_buried")) {
+    if (resultsState === "unavailable") {
+      response.statusCode = 503;
+      response.end(JSON.stringify({ message: "Fixture results outage" }));
+    } else {
+      response.end(JSON.stringify(resultsState === "empty" ? [] : [
+        pathname.endsWith("/swarm_versions") ? version : burial,
+      ]));
+    }
+  } else if (pathname.endsWith("/swarm_fleet")) {
+    if (resultsState === "unavailable") {
+      response.statusCode = 503;
+      response.end(JSON.stringify({ message: "Fixture fleet outage" }));
+    } else {
+      response.end("[]");
+    }
   } else if (pathname.endsWith("/swarm/skills")) {
     response.end(JSON.stringify(Object.keys(roleCommands).map((role) => ({
       name: `swarm-${role}.md`,
@@ -197,6 +223,41 @@ try {
   await page.reload();
   await page.getByRole("heading", { name: "Some memory could not be read" }).waitFor();
   await page.getByText("Concepts are unavailable.", { exact: true }).waitFor();
+  for (const [route, heading] of [
+    ["", "Run summary"],
+    ["/news", "News"],
+    ["/versions", "Release history"],
+    ["/buried", "What the swarm learned"],
+  ]) {
+    await page.goto(`${origin}/swarm${route}`);
+    await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    await assertAccessible();
+  }
+  await page.goto(`${origin}/swarm/news`);
+  const filters = page.getByRole("navigation", { name: "Update type" });
+  await filters.getByRole("link", { name: "Versions", exact: true }).press("Enter");
+  await page.waitForURL(`${origin}/swarm/news?kind=version`);
+  await page.getByRole("link", { name: "v1.2.3", exact: true }).press("Enter");
+  await page.waitForURL(`${origin}/swarm/versions#version-11`);
+  await page.locator("#version-11").getByRole("link", { name: "#43", exact: true }).waitFor();
+  await page.goto(`${origin}/swarm/buried#buried-12`);
+  await page.locator("#buried-12 summary").press("Enter");
+  await page.getByText("3 of 4", { exact: true }).waitFor();
+  await page.getByText("Cache between requests.", { exact: true }).waitFor();
+
+  resultsState = "empty";
+  await page.goto(`${origin}/swarm/news?kind=version`);
+  await page.getByText("No updates match this category.", { exact: true }).waitFor();
+  await page.goto(`${origin}/swarm/versions`);
+  await page.getByText("Nothing shipped yet.", { exact: false }).waitFor();
+  resultsState = "unavailable";
+  await page.reload();
+  await page.getByText("The release history is unavailable.", { exact: true }).waitFor();
+  await page.goto(`${origin}/swarm`);
+  await page.getByText("Live session status is unavailable.", { exact: true }).waitFor();
+  console.log("Verified Results history, filters, evidence, mobile accessibility, and empty and unavailable states.");
+
   privateMode = true;
   for (const route of ["how-it-works", "protocol", "concepts", "skills"]) {
     await page.goto(`${origin}/swarm/${route}`);

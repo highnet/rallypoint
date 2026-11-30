@@ -1,79 +1,114 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { IssuePr, Ref, TargetChip } from "../_components/chips";
-import { Empty, Gate, GithubProblem, PageHead, QueryErrors, TimeAgo } from "../_components/states";
+import { Empty, FilterBar, Gate, GithubProblem, PageHead, QueryErrors, TimeAgo } from "../_components/states";
 import { cap, formatScore, word } from "../_lib/format";
 import { getNews, getSwarmContext, type NewsItem } from "../_lib/queries";
 
 export const metadata: Metadata = { title: "News" };
 
-function Headline({ item }: { item: NewsItem }) {
+const categories = [
+  { id: "all", label: "All updates" },
+  { id: "version", label: cap(word("versions")) },
+  { id: "buried", label: `${cap(word("ideas"))} ${word("buried")}` },
+  { id: "protocol", label: "Protocol" },
+  { id: "merged", label: "Merged pull requests" },
+] as const;
+
+function Story({ item }: { item: NewsItem }) {
+  let title;
+  let label;
+  let summary;
+  let target;
+  let reference;
+  let href;
   switch (item.kind) {
     case "version":
-      return (
-        <>
-          <span className="rp-tag">{cap(word("shipped"))}</span>{" "}
-          <TargetChip id={item.row.target} /> <span className="rp-mono">{item.row.version}</span>
-          {item.row.score !== null ? <> at {formatScore(item.row.score)}</> : null}
-          {item.row.notes ? <p>{item.row.notes}</p> : null}
-        </>
-      );
+      title = item.row.version;
+      label = cap(word("shipped"));
+      summary = item.row.notes;
+      target = item.row.target;
+      reference = <Ref value={item.row.pr} />;
+      href = `/swarm/versions#version-${item.row.id}`;
+      break;
     case "buried":
-      return (
-        <>
-          <span className="rp-tag">{cap(word("buried"))}</span> <TargetChip id={item.row.target} />{" "}
-          {item.row.idea} <IssuePr issue={item.row.issue} pr={item.row.pr} />
-          {item.row.lesson ? <p>{item.row.lesson}</p> : null}
-        </>
-      );
+      title = item.row.idea;
+      label = cap(word("buried"));
+      summary = item.row.lesson;
+      target = item.row.target;
+      reference = <IssuePr issue={item.row.issue} pr={item.row.pr} />;
+      href = `/swarm/buried#buried-${item.row.id}`;
+      break;
     case "protocol":
-      return (
-        <>
-          <span className="rp-tag">Protocol {item.row.version}</span> {item.row.summary}{" "}
-          <IssuePr issue={item.row.issue} pr={item.row.pr} />
-        </>
-      );
+      title = item.row.summary;
+      label = `Protocol ${item.row.version}`;
+      reference = <IssuePr issue={item.row.issue} pr={item.row.pr} />;
+      href = "/swarm/protocol#s-how-it-changes";
+      break;
     case "merged":
-      return (
-        <>
-          <span className="rp-tag">Merged</span> <Ref value={item.item.number} /> {item.item.title}
-        </>
-      );
+      title = item.item.title;
+      label = "Merged";
+      reference = <Ref value={item.item.number} />;
   }
+  return (
+    <li>
+      <article>
+        <div className="rp-card-meta">
+          <span className="rp-tag">{label}</span>
+          {target ? <TargetChip id={target} /> : null}
+          {reference}
+          <TimeAgo at={item.at} />
+        </div>
+        <h2>{href ? <Link href={href}>{title}</Link> : title}</h2>
+        {item.kind === "version" && item.row.score !== null ? (
+          <p><strong>{cap(word("score"))}</strong> {formatScore(item.row.score)}</p>
+        ) : null}
+        {summary ? <p>{summary}</p> : null}
+      </article>
+    </li>
+  );
 }
 
-export default async function NewsPage() {
+export default async function NewsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
-  const { items, github, errors } = await getNews();
+  const params = await searchParams;
+  const category = categories.find(({ id }) => id === params.kind)?.id ?? "all";
+  const { items, github, errors } = await getNews(category === "all" ? undefined : category);
+  const githubError = !github.ok && github.reason === "error";
+  const incomplete = errors.length > 0 || githubError;
 
   return (
     <>
       <PageHead
         title="News"
-        lede={`What changed lately: ${word("versions")} ${word("shipped")}, ${word("ideas")} ${word("buried")}, protocol changes and merged pull requests.`}
+        lede={`Follow ${word("versions")} ${word("shipped")}, ${word("ideas")} ${word("buried")}, protocol changes and merged pull requests.`}
       />
+      <FilterBar label="Update type" options={categories.map(({ id, label }) => ({
+        label,
+        href: id === "all" ? "/swarm/news" : `/swarm/news?kind=${id}`,
+        current: id === category,
+      }))} />
       <QueryErrors errors={errors} />
-      {!github.ok && github.reason === "error" ? (
+      {githubError ? (
         <GithubProblem failure={github}>
-          <p className="rp-soft">Merged pull requests come from GitHub; the rest of the news comes from memory.</p>
+          <p className="rp-soft">Merged pull requests come from GitHub. Other updates come from swarm memory.</p>
         </GithubProblem>
       ) : null}
       {items.length === 0 ? (
         <Empty>
-          Nothing has happened yet. News collects every {word("version")} {word("shipped")}, every {word("idea")}{" "}
-          {word("buried")}, protocol changes and merged pull requests. The first item usually lands after the first
-          referee run, once <code>npx rallypoint swarm plan plan.json</code> has opened issues to work on.
+          {incomplete ? "No updates could be shown for this view." : category === "all"
+            ? "No updates have been recorded yet." : "No updates match this category."}
         </Empty>
       ) : (
-        <ol className="rp-feed">
+        <ol className="rp-cards">
           {items.map((item) => (
-            <li key={`${item.kind}-${item.kind === "merged" ? item.item.number : item.row.id}`}>
-              <TimeAgo at={item.at} />
-              <div>
-                <Headline item={item} />
-              </div>
-            </li>
+            <Story item={item} key={`${item.kind}-${item.kind === "merged" ? item.item.number : item.row.id}`} />
           ))}
         </ol>
       )}

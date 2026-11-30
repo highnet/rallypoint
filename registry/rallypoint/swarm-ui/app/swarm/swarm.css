@@ -2634,18 +2634,21 @@
   grid-template-columns: 1fr;
 }
 
+.rp-result-evidence,
 .rp-learn-evidence details {
   border-top: 1px solid var(--rp-rule);
   margin-top: 12px;
   padding-top: 8px;
 }
 
+.rp-result-evidence > summary,
 .rp-learn-evidence summary {
   cursor: pointer;
   min-height: 32px;
 }
 
 .rp-learn-contents a:focus-visible,
+.rp-result-evidence > summary:focus-visible,
 .rp-learn-evidence summary:focus-visible {
   outline: 2px solid var(--rp-accent);
   outline-offset: 3px;
@@ -2653,5 +2656,12 @@
 
 .rp-section [id],
 .rp-section > h2[id] {
+  scroll-margin-top: 24px;
+}
+
+.rp-cards > li:target,
+.rp-table > tbody > tr:target {
+  outline: 2px solid var(--rp-accent);
+  outline-offset: -2px;
   scroll-margin-top: 24px;
 }

@@ -275,7 +275,7 @@ export type NewsItem =
   | { kind: "protocol"; at: string; row: ProtocolChangeRow }
   | { kind: "merged"; at: string; item: GithubItem };
 
-export async function getNews(): Promise<{ items: NewsItem[]; github: GithubState; errors: Errors }> {
+export async function getNews(kind?: NewsItem["kind"]): Promise<{ items: NewsItem[]; github: GithubState; errors: Errors }> {
   const errors: Errors = [];
   const [versions, buried, changes, github] = await Promise.all([
     selectRows("swarm_versions", { order: "created_at.desc", limit: 20 }),
@@ -294,7 +294,7 @@ export async function getNews(): Promise<{ items: NewsItem[]; github: GithubStat
     }
   }
   items.sort((a, b) => b.at.localeCompare(a.at));
-  return { items: items.slice(0, 40), github, errors };
+  return { items: (kind ? items.filter((item) => item.kind === kind) : items).slice(0, 40), github, errors };
 }
 
 /* ───────────────────────── Targets ───────────────────────── */

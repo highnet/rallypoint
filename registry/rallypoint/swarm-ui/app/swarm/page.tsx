@@ -6,7 +6,7 @@ import { DeliveryBar, ScoreChart } from "./_components/charts";
 import { IssuePr, TargetChip } from "./_components/chips";
 import { ResultsTable } from "./_components/results";
 import { RoleTag } from "./_components/role";
-import { Empty, Gate, GithubProblem, QueryErrors, TimeAgo } from "./_components/states";
+import { Empty, Figures, Gate, GithubProblem, QueryErrors, TimeAgo } from "./_components/states";
 import { cap, formatNumber, formatScore, word } from "./_lib/format";
 import { findTarget, getProgress, getSwarmContext, getTargets, type ProgressData } from "./_lib/queries";
 import { swarmConfig } from "./swarm.config";
@@ -19,7 +19,7 @@ function latestEvent(data: ProgressData): { at: string; text: ReactNode; href: s
     const name = version.target ? (findTarget(version.target)?.name ?? version.target) : "";
     events.push({
       at: version.created_at,
-      href: "/swarm/versions",
+      href: `/swarm/versions#version-${version.id}`,
       text: (
         <>
           <span className="rp-soft">{cap(word("shipped"))}:</span> {name ? `${name} ` : ""}
@@ -34,7 +34,7 @@ function latestEvent(data: ProgressData): { at: string; text: ReactNode; href: s
   if (buried) {
     events.push({
       at: buried.created_at,
-      href: "/swarm/buried",
+      href: `/swarm/buried#buried-${buried.id}`,
       text: (
         <>
           <span className="rp-soft">{cap(word("buried"))}:</span> {buried.idea}
@@ -100,9 +100,8 @@ export default async function ProgressPage() {
     swarmConfig.project.tagline ||
     `The public record of this swarm: who is working now, every ${word("result")} the referee measured, what ${word("shipped")} and what was ${word("buried")}.`;
   const latest = latestEvent(data);
-  // swarm_fleet already holds only working sessions seen in the last two
-  // hours, and the view has no status column: filtering on one emptied it.
   const working = data.fleet;
+  const fleetUnavailable = data.errors.some(({ table }) => table === "swarm_fleet");
   const targets = summary.targets;
   const metric = measure.label || cap(word("score"));
 
@@ -151,15 +150,24 @@ export default async function ProgressPage() {
 
       <QueryErrors errors={[...data.errors, ...summary.errors]} />
 
+      <Band id="b-run-summary" title="Run summary" lede={measureLine(data)}>
+        <Figures items={[
+          { label: `Active ${word("sessions")}`, value: fleetUnavailable ? "Unavailable" : formatNumber(working.length) },
+          { label: cap(word("sessions")), value: formatNumber(data.sessionCount) },
+          { label: `${cap(word("versions"))} ${word("shipped")}`, value: formatNumber(data.metrics?.shipped) },
+          { label: `${cap(word("ideas"))} ${word("buried")}`, value: formatNumber(data.metrics?.buried) },
+        ]} />
+      </Band>
+
       <Band id="b-right-now" title="Right now" tone="sunk">
         <div className="rp-now">
           <div className="rp-now-main">
             <p className="rp-now-status">
-              {working.length === 0
+              {fleetUnavailable ? "Live session status is unavailable." : working.length === 0
                 ? "Nobody is working right now."
                 : `${working.length} ${working.length === 1 ? `${word("agent")} is` : `${word("agent")}s are`} working right now.`}
             </p>
-            {working.length === 0 ? (
+            {fleetUnavailable ? null : working.length === 0 ? (
               <p className="rp-soft">
                 An {word("agent")} shows up here as soon as it opens a {word("session")} with{" "}
                 <code>npx rallypoint swarm prepare</code> and takes a role with <code>swarm next</code>.
@@ -202,7 +210,7 @@ export default async function ProgressPage() {
                 </p>
               </>
             )}
-            <NextLink href="/swarm/board">The whole record</NextLink>
+            <NextLink href={latest?.href ?? "/swarm/news"}>{latest ? "Open this update" : "Read the news"}</NextLink>
           </div>
         </div>
       </Band>
@@ -292,9 +300,7 @@ export default async function ProgressPage() {
         action={<NextLink href="/swarm/how-it-works">The whole story</NextLink>}
         lede={
           <>
-            No {word("agent")} grades its own work. So far: {formatNumber(data.sessionCount ?? 0)} {word("sessions")},{" "}
-            {formatNumber(data.metrics?.shipped ?? 0)} {word("versions")} {word("shipped")} and{" "}
-            {formatNumber(data.metrics?.buried ?? 0)} {word("ideas")} {word("buried")}.
+            No {word("agent")} grades its own work.
           </>
         }
         title="How it works"
@@ -305,7 +311,7 @@ export default async function ProgressPage() {
             { title: "One task, one agent", body: `Every change starts as a GitHub issue. One ${word("agent")} claims it, and nobody else can.` },
             { title: data.mode === "review" ? "Review decides" : "The referee decides", body: gate },
             { title: "Another agent merges", body: `A separate ${word("agent")} reviews the pull request and a merger lands it, recording the new ${word("version")}.` },
-            { title: "Failures are kept", body: `An ${word("idea")} that loses is ${word("buried")} with its numbers and the lesson, so nobody tries it blind again.` },
+            { title: "Lessons are kept", body: `An ${word("idea")} that loses is ${word("buried")} with its numbers and the lesson, so nobody tries it blind again.` },
           ]}
         />
       </Band>

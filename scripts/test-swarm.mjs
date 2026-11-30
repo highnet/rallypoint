@@ -308,7 +308,9 @@ await test("swarm-ui builds under Cache Components: no segment config, a boundar
   assert.match(queries, /getSwarmContext = cache\(async \(\): Promise<SwarmContext> => \{\r?\n  await connection\(\);/, "getSwarmContext waits for a request first");
   const layout = await readFile(resolve(app, "layout.tsx"), "utf8");
   assert.match(layout, /export default function SwarmLayout/, "the layout itself does not await");
-  assert.match(layout, /<Suspense fallback=\{null\}>\s*<TopBarStatus \/>/, "the top bar's request-time part streams in its own boundary");
+  assert.match(layout, /<SwarmShell>/, "the layout delegates to the shared shell");
+  const shell = await readFile(resolve(app, "_components/shell.tsx"), "utf8");
+  assert.match(shell, /<Suspense fallback=\{null\}>\s*<TopBarStatus \/>/, "the top bar's request-time part streams in its own boundary");
   const nav = await readFile(resolve(app, "_components/nav.tsx"), "utf8");
   assert.match(nav, /<Suspense fallback=\{<NavLinks \{\.\.\.props\} pathname=\{null\} \/>\}>/, "usePathname() sits behind a Suspense boundary");
   const manifest = JSON.parse(await readFile(resolve(root, "registry/manifest.json"), "utf8"));
@@ -328,8 +330,8 @@ await test("swarm-ui does not assume a page unmounts", async () => {
   assert.doesNotMatch(skills, /id="file"|\}#file`/, "the skills viewer's anchor is unique per file");
   const signOut = await readFile(resolve(app, "sign-in/sign-out.tsx"), "utf8");
   assert.match(signOut, /window\.location\.assign/, "signing out is a full page load");
-  const layout = await readFile(resolve(app, "layout.tsx"), "utf8");
-  assert.doesNotMatch(layout, /action=\{signOut\}/, "the top bar signs out through <SignOut>");
+  const shell = await readFile(resolve(app, "_components/shell.tsx"), "utf8");
+  assert.doesNotMatch(shell, /action=\{signOut\}/, "the top bar signs out through <SignOut>");
 });
 
 await test("swarm.css keeps the main column's padding when a hidden overview stays mounted", async () => {
@@ -345,7 +347,7 @@ await test("swarm.css keeps the main column's padding when a hidden overview sta
 
 await test("swarm-ui: one header badge — Live while a session works, Idle otherwise", async () => {
   const swarmDir = resolve(root, "registry/rallypoint/swarm-ui/app/swarm");
-  const layout = await readFile(resolve(swarmDir, "layout.tsx"), "utf8");
+  const layout = await readFile(resolve(swarmDir, "_components/shell.tsx"), "utf8");
   assert.doesNotMatch(layout, /\{working\} working\r?\n/, "the activity badge no longer reads \"N working\"");
   assert.match(layout, /className="rp-live rp-live-on"[\s\S]*?\r?\n\s*Live\r?\n/, "a working swarm reads Live");
   assert.match(layout, /className="rp-live"[\s\S]*?\r?\n\s*Idle\r?\n/, "an idle swarm reads Idle");

@@ -161,3 +161,22 @@ Seeds for `npx rallypoint swarm plan`, each scoped to one pull request:
 
 Each must keep the rules above: read through `queries.ts`, no writes, text
 equivalents for anything drawn, and no horizontal overflow at 375px.
+
+## Project mark
+
+Use the upstream shell and pass the mark from your route layout. Keep the
+route's metadata and put any request-time mark inside its own Suspense
+boundary.
+
+```tsx
+import type { ReactNode } from "react";
+import { SwarmShell } from "./_components/shell";
+
+export default function SwarmLayout({ children }: { children: ReactNode }) {
+  return <SwarmShell projectMark={<span aria-hidden="true">◆</span>}>{children}</SwarmShell>;
+}
+```
+
+`SwarmShell` owns the navigation, styles, live status and sign-out. Keep custom
+navigation and theme values in `swarm.config.ts`. When upgrading, retain your
+layout entry point and refresh the shared shell from the registry.

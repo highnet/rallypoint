@@ -51,9 +51,10 @@ const option = (name) => {
   const value = rest[index + 1];
   return value === undefined || value.startsWith("--") ? undefined : value;
 };
-const selectedRuntime = () => {
+const selectedRuntime = (allowSubagent = false) => {
   const runtime = flag("runtime") ? option("runtime")
     : process.env.RALLYPOINT_CODEX_CLOUD_ENV ? "codex-cloud" : undefined;
+  if (allowSubagent && runtime === "subagent") return runtime;
   if ((runtime !== undefined || flag("runtime")) && !["claude-local", "claude-cloud", "codex-local", "codex-cloud"].includes(runtime)) {
     throw new UsageError("--runtime must be claude-local, claude-cloud, codex-local or codex-cloud");
   }
@@ -269,6 +270,9 @@ ${strong("Planning and learning")}
   dispatch --runtime <runtime> --role <role> [--issue N | --pr N]
            [--target <target>] [--agent <id>] [--dry-run]
                                  check or dispatch an exact role and GitHub item
+  dispatch --runtime subagent --dry-run --role <role> --dispatched-by <conductor-id>
+           [--issue N | --pr N] [--target <target>] [--agent <id>]
+                                 validate a role for a client to spawn
 
 Every command accepts --json. Exit codes: 0 ok · 1 error · 2 misuse ·
 3 referee failed · 4 nothing to do.
@@ -295,7 +299,7 @@ commands.doctor = async () => {
         });
         add("codex-cloud discovery", probe.status === 0, probe.status === 0
           ? "the Codex CLI can resolve this environment"
-          : "the Codex CLI cannot resolve this environment; check the ID and openai/codex#50182, or use the explicitly labelled Cloud UI subagent fallback");
+          : "the Codex CLI cannot resolve this environment; check the ID and openai/codex#50182, or use the operator-selected role subagent mode");
       }
     }
     if (runtime === "claude-cloud") {
@@ -1324,7 +1328,7 @@ commands.status = async () => {
   return EXIT.OK;
 };
 
-const validateDispatch = async (runtime, repository) => {
+const validateDispatch = async (runtime, repository, dispatcher) => {
   const role = option("role");
   const ref = dispatchRef(role);
   const { config, problems } = loadSwarmConfig();
@@ -1338,6 +1342,7 @@ const validateDispatch = async (runtime, repository) => {
   if ((flag("agent") && !option("agent")) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(agent)) {
     throw new UsageError("--agent must be a short ID containing letters, numbers, dots, underscores or hyphens");
   }
+  if (dispatcher === agent) throw new UsageError("the conductor and role agent must have different IDs");
   const claude = runtime === "claude-local" || runtime === "claude-cloud";
   const files = [
     `${claude ? ".claude" : ".agents"}/skills/swarm-agent/SKILL.md`,
@@ -1374,15 +1379,18 @@ const validateDispatch = async (runtime, repository) => {
   const cli = "node .rallypoint/swarm/swarm.mjs";
   const next = `${cli} next${target ? ` ${JSON.stringify(target)}` : ""} --only ${role}${ref ? ` --${ref.kind} ${ref.number}` : ""}`;
   const prompt = [
-    `${claude ? "/" : "$"}swarm-agent`,
+    dispatcher ? "" : `${claude ? "/" : "$"}swarm-agent`,
     "Run one role. Read the native swarm-agent skill and its shared Rallypoint instructions.",
-    `Use \`${cli} prepare --agent ${agent}\` and then \`${next}\`.`,
+    dispatcher
+      ? `Use the conductor's registered session and exact assignment as agent ${agent}. Use its RALLYPOINT_SWARM_SESSION_PATH and do not run prepare or next.`
+      : `Use \`${cli} prepare --agent ${agent}\` and then \`${next}\`.`,
+    dispatcher ? `Declare --dispatched-by ${dispatcher} on every claim or recorded verdict.` : "",
     "The dispatcher owns any role lease and verifies your retro; do not acquire or release that lease yourself.",
     ref ? `Work only on ${ref.kind === "pr" ? "pull request" : "issue"} #${ref.number}. Stop if it is unavailable; never substitute another item.` : "",
-    role === "worker" ? `Claim it with \`node .rallypoint/scripts/claim.mjs --issue ${ref.number} --agent-id ${agent}\`.` : "",
+    role === "worker" ? `Claim it with \`node .rallypoint/scripts/claim.mjs --issue ${ref.number} --agent-id ${agent}${dispatcher ? ` --dispatched-by ${dispatcher}` : ""}\`.` : "",
     "Log progress, leave one retro, and report the session ID.",
   ].filter(Boolean).join("\n");
-  return { runtime, role, target, agent, item: ref ? { ...ref, title: item.title, url: item.html_url } : null, files, prompt };
+  return { runtime, role, target, agent, ...(dispatcher ? { dispatchedBy: dispatcher } : {}), item: ref ? { ...ref, title: item.title, url: item.html_url } : null, files, prompt };
 };
 
 const LEASED_ROLES = new Set(["merger", "fixer", "reviewer", "planner", "janitor"]);
@@ -1431,12 +1439,20 @@ const awaitRoleRetro = async (plan, maxWaitMs) => {
 };
 
 commands.dispatch = async () => {
-  const runtime = selectedRuntime();
+  const runtime = selectedRuntime(true);
+  const dispatcher = option("dispatched-by");
+  if (runtime === "subagent") {
+    if (!flag("dry-run") || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(dispatcher ?? "")) {
+      throw new UsageError("subagent dispatch requires --dry-run and --dispatched-by <conductor-id>; the client spawns the role");
+    }
+  } else if (flag("dispatched-by")) {
+    throw new UsageError("--dispatched-by is only supported for subagent dispatch");
+  }
   if (!runtime) throw new UsageError("dispatch requires --runtime (defaults to codex-cloud when RALLYPOINT_CODEX_CLOUD_ENV is set)");
   const structured = ["role", "issue", "pr", "target", "agent", "dry-run"].some(flag);
   if (structured && flag("prompt")) throw new UsageError("choose structured dispatch flags or --prompt");
   const root = git("rev-parse", "--show-toplevel");
-  const plan = structured ? await validateDispatch(runtime, root) : null;
+  const plan = structured ? await validateDispatch(runtime, root, dispatcher) : null;
   const prompt = plan?.prompt ?? option("prompt");
   if (!prompt?.trim()) throw new UsageError("dispatch requires --prompt or --role");
   const maxWaitMs = flag("max-wait-seconds") ? Number(option("max-wait-seconds")) * 1000 : DEFAULT_MAX_WAIT_MS;

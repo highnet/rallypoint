@@ -1645,6 +1645,19 @@ if (args[0] === "--cloud") {
     const pr = JSON.parse(await rp([...args, "--role", "reviewer", "--pr", "21", "--target", "web"], { extraEnv }));
     assert.equal(pr.item.kind, "pr");
     assert.equal(pr.item.number, 21);
+    const delegated = ["swarm", "dispatch", "--runtime", "subagent", "--role", "reviewer", "--pr", "21", "--agent", "review-child"];
+    const delegatedPlan = JSON.parse(await rp([
+      ...delegated, "--dry-run", "--dispatched-by", "conductor", "--json",
+    ], { extraEnv }));
+    assert.equal(delegatedPlan.dispatchedBy, "conductor");
+    assert.equal(delegatedPlan.item.number, 21);
+    assert.match(delegatedPlan.prompt, /--dispatched-by conductor/);
+    assert.match(delegatedPlan.prompt, /registered session and exact assignment as agent review-child/);
+    assert.doesNotMatch(delegatedPlan.prompt, /prepare --agent/);
+    assert.match(await rp([...delegated, "--dry-run"], { expect: 2 }), /requires --dry-run and --dispatched-by/);
+    assert.match(await rp([...delegated, "--dispatched-by", "conductor"], { expect: 2 }), /requires --dry-run/);
+    assert.match(await rp([...delegated, "--dry-run", "--dispatched-by", "review-child"], { expect: 2 }), /different IDs/);
+
     for (const cloudRuntime of ["claude-cloud", "codex-cloud"]) {
       const cloudPlan = JSON.parse(await rp([
         "swarm", "dispatch", "--runtime", cloudRuntime, "--role", "reviewer", "--pr", "21", "--target", "web",

@@ -211,12 +211,12 @@ that the selected environment is visible. Prefer one separate task per role in
 the Codex Cloud UI with the generated role prompt when CLI discovery fails.
 Keep its slot occupied until the task finishes and its PR/retro is verified.
 
-The last-resort alternative is the explicitly labelled **Codex Cloud subagent
-fallback — weaker independence** in the conductor skill. It is never selected
-automatically: one UI-started conductor task spawns a fresh role subagent per
-job, the conductor never authors, and every child claim and verdict carries
-`--dispatched-by <conductor-id>`. Do not use it when separate Cloud tasks are
-available.
+Operators can explicitly select **role subagent mode** in a client that can
+start fresh subagents with a shared checkout. A non-authoring conductor
+validates each job with `swarm dispatch --runtime subagent --dry-run`, then
+registers and spawns the role. Each child uses its own session and declares
+`--dispatched-by <conductor-id>` on claims and verdicts. See the conductor skill
+for leases, heartbeats and completion checks.
 
 Choose a Codex Cloud environment for this repository that the submitting
 Codex CLI account can access. Configure GitHub access and the Rallypoint
@@ -273,7 +273,7 @@ lesson, so nobody retries it blindly.
    only.
 4. Each role runs as its own session. Subagents help inside one role and never
    write to GitHub or memory, except as designated role subagents in the
-   explicitly labelled Codex Cloud weaker-independence fallback. Those role
+   operator-selected role subagent mode. Those role
    subagents declare `--dispatched-by` on every claim and verdict.
 5. Every change with a measure is refereed. Losing changes are buried, never
    merged.

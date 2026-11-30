@@ -15,7 +15,7 @@
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, statSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, statSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
@@ -25,7 +25,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { allTargets, parseSwarmConfig } from "./lib/config.mjs";
 import { dispatchClaudeCloud } from "./lib/claude-cloud.mjs";
 import { DEFAULT_MAX_WAIT_MS, dispatchCodexCloud } from "./lib/codex-cloud.mjs";
-import { dispatchLocal, doctorRuntime } from "./lib/local-runtime.mjs";
+import { dispatchLocal, doctorRuntime, probeCodexLocal } from "./lib/local-runtime.mjs";
 import { MemoryError, memoryFromEnv } from "./lib/memory.mjs";
 import { DEFAULT_ROLE_ORDER, ROLE_WHEN, computeQueues, pickRole, referencedIssues } from "./lib/roles.mjs";
 import { referee } from "./lib/referee.mjs";
@@ -72,7 +72,7 @@ const positionals = () => {
   }
   return out;
 };
-const BOOLEAN_FLAGS = new Set(["json", "dry-run", "force", "no-record", "help", "kept", "reverted", "abandon", "no-color", "since-change", "first", "if-open"]);
+const BOOLEAN_FLAGS = new Set(["json", "dry-run", "force", "no-record", "skip-setup", "help", "kept", "reverted", "abandon", "no-color", "since-change", "first", "if-open"]);
 
 const asJson = flag("json");
 const tty = process.stdout.isTTY && !flag("no-color") && !asJson;
@@ -172,11 +172,29 @@ const readSession = () => {
   return existsSync(path) ? readJsonFile(path) : null;
 };
 
-const writeSession = (session) => {
+// Reserve a writable file before any shared session mutation. Rename in the
+// same directory so heartbeat readers never see a partially written pointer.
+const withSessionWriter = async (update) => {
   const path = sessionPath();
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(session, null, 2)}\n`);
+  const pending = `${path}.${randomBytes(8).toString("hex")}.tmp`;
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    if (existsSync(path) && !statSync(path).isFile()) throw new Error("path is not a file");
+    writeFileSync(pending, "", { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    throw new Error(`cannot write Swarm session pointer at ${path}: ${error.message}. Set RALLYPOINT_SWARM_SESSION_PATH to a writable file.`);
+  }
+  try {
+    return await update((session) => {
+      writeFileSync(pending, `${JSON.stringify(session, null, 2)}\n`);
+      renameSync(pending, path);
+    });
+  } finally {
+    rmSync(pending, { force: true });
+  }
 };
+
+const writeSession = (session) => withSessionWriter((write) => write(session));
 
 const clearSession = () => rmSync(sessionPath(), { force: true });
 
@@ -246,9 +264,11 @@ ${strong("A session")}
   log "<note>"                   progress as you go
   say --kind question|proposal|handoff|answer|note [--ref #n] [--thread id] "<body>"
   inbox [--ref #n] [--limit n]   recent messages
-  referee [--target t] [--issue n] [--pr n] [--baseline <ref>] [--first] [--no-record]
+  referee [--target t] [--issue n] [--pr n] [--baseline <ref>] [--first] [--no-record [--skip-setup]]
                                  measure HEAD (score, checks or review mode); score
                                  mode fails closed without a baseline unless --first
+  results [--id N] [--pr N] [--sha <full SHA>] [--limit N]
+                                 read recorded referee results, newest first
   bury --idea "…" --reason "…" [--lesson "…"] [--concept id] [--target t] [--issue n] [--pr n]
   ship --version v… [--target t] [--pr n] [--sha s] [--score n] [--notes "…"]
   retro --well "…" --friction "…" --suggest "…"   ends the session
@@ -285,7 +305,7 @@ commands.doctor = async () => {
 
   const runtime = selectedRuntime();
   if (runtime) {
-    const { ok, detail } = doctorRuntime(runtime, { cwd });
+    const { ok, detail } = runtime === "codex-local" ? probeCodexLocal({ cwd }) : doctorRuntime(runtime, { cwd });
     add(runtime, ok, detail);
     if (runtime === "codex-cloud") {
       const environment = option("env") ?? process.env.RALLYPOINT_CODEX_CLOUD_ENV;
@@ -575,9 +595,11 @@ commands.prepare = async () => {
       }
       // A dispatched session that already prepared: record the assignment on
       // the live session rather than opening a second one.
-      await touch(existing, assignment);
       const session = sessionWith(existing, assignment);
-      writeSession(session);
+      await withSessionWriter(async (write) => {
+        await touch(existing, assignment);
+        write(session);
+      });
       out(
         { session, reused: true, assignment, read },
         [`${muted("session already open:")} ${existing.id} ${muted("· assignment recorded")}`, ...describeAssignment(assignment)].join("\n"),
@@ -589,9 +611,22 @@ commands.prepare = async () => {
     throw new UsageError("unset RALLYPOINT_SWARM_SESSION before opening a new session");
   }
   const agent = option("agent") ?? process.env.RALLYPOINT_AGENT ?? `agent-${randomBytes(3).toString("hex")}`;
-  const row = await memory.insert("swarm_sessions", { agent, ...assignment });
-  const session = sessionWith({ id: row.id, agent, startedAt: row.started_at }, assignment);
-  writeSession(session);
+  const session = await withSessionWriter(async (write) => {
+    const row = await memory.insert("swarm_sessions", { agent, ...assignment });
+    const registered = sessionWith({ id: row.id, agent, startedAt: row.started_at }, assignment);
+    try {
+      write(registered);
+    } catch (error) {
+      try {
+        const now = new Date().toISOString();
+        await memory.update("swarm_sessions", row.id, { status: "abandoned", ended_at: now, last_seen_at: now });
+      } catch {
+        throw new Error(`Cannot save session ${row.id} or mark it abandoned: ${error.message}`);
+      }
+      throw error;
+    }
+    return registered;
+  });
   out(
     { session, assignment, read },
     [
@@ -619,7 +654,7 @@ commands.assign = async () => {
   }
   await touch(session, assignment);
   const updated = sessionWith(session, assignment);
-  writeSession(updated);
+  await writeSession(updated);
   out({ assigned: true, session: updated, assignment }, [`${green("assigned")} ${session.id}`, ...describeAssignment(assignment)].join("\n"));
   return EXIT.OK;
 };
@@ -689,7 +724,7 @@ const dispatchRef = (role) => {
   return { kind, number };
 };
 
-const exactQueue = ({ role, ref, target, labels }) => {
+const exactQueue = async ({ role, ref, target, labels }) => {
   const endpoint = "repos/{owner}/{repo}";
   const item = ghJson("api", `${endpoint}/${ref.kind === "pr" ? "pulls" : "issues"}/${ref.number}`);
   if (item?.number !== ref.number || item.state !== "open" ||
@@ -697,6 +732,23 @@ const exactQueue = ({ role, ref, target, labels }) => {
     throw new UsageError(`${ref.kind} #${ref.number} is not an open ${ref.kind === "pr" ? "non-draft pull request" : "issue"}`);
   }
   const pulls = ref.kind === "pr" ? [{ ...item, isDraft: Boolean(item.draft) }] : [];
+  if (pulls.length) {
+    const changes = labels.changesRequested ?? "status:changes-requested";
+    const approved = labels.approved ?? "review:approved";
+    if (item.mergeable === false) {
+      pulls[0].labels = [...item.labels.filter((label) => label.name !== approved), { name: changes }];
+    } else if (item.head?.sha && item.labels.some((label) => label.name === changes)) {
+      const { parseVerdicts } = await import(new URL("../scripts/verdicts.mjs", import.meta.url).href);
+      const reviews = ghJson("api", "--paginate", `${endpoint}/pulls/${item.number}/reviews`);
+      const latest = parseVerdicts(reviews.map((review) => ({
+        body: review.body, commitId: review.commit_id, submittedAt: review.submitted_at,
+      }))).at(-1);
+      if (latest?.verdict === "request-changes" && latest.sha !== item.head.sha) {
+        const check = transportModule.checkPullRequest(item.number, { cwd });
+        if (check.code === 5) pulls[0].labels = item.labels.filter((label) => label.name !== changes);
+      }
+    }
+  }
   const issues = ref.kind === "issue" ? [item] : [];
   if (ref.kind === "pr") {
     for (const issue of new Set(referencedIssues(item.body))) {
@@ -711,7 +763,7 @@ const exactQueue = ({ role, ref, target, labels }) => {
   return { item, queues };
 };
 
-const gatherBoard = async (config, loop) => {
+const gatherBoard = async (config, loop, includeDisagreements = true) => {
   const pulls = ghJson("pr", "list", "--state", "open", "--json", "number,title,labels,isDraft,body,headRefName", "--limit", "200");
   const issues = ghJson("issue", "list", "--state", "open", "--json", "number,title,labels,assignees", "--limit", "500");
   const improvementLabel = loop?.labels?.improvement ?? "loop:improvement";
@@ -731,7 +783,7 @@ const gatherBoard = async (config, loop) => {
 
   let disagreements = [];
   const reportScript = join(cwd, ".rallypoint/scripts/report.mjs");
-  if (existsSync(reportScript)) {
+  if (includeDisagreements && existsSync(reportScript)) {
     const run = spawnSync(process.execPath, [reportScript, "--json", "--skip-pr-checks"], { cwd, encoding: "utf8" });
     try {
       disagreements = JSON.parse(run.stdout).disagreements ?? [];
@@ -755,9 +807,9 @@ commands.next = async () => {
   if (refRequested) {
     if (only?.length !== 1) throw new UsageError("an exact issue or PR requires --only <role>");
     const ref = dispatchRef(only[0]);
-    ({ queues } = exactQueue({ role: only[0], ref, target, labels: loop?.labels ?? {} }));
+    ({ queues } = await exactQueue({ role: only[0], ref, target, labels: loop?.labels ?? {} }));
   } else {
-    const board = await gatherBoard(config, loop);
+    const board = await gatherBoard(config, loop, !only || only.includes("janitor"));
     queues = computeQueues({
       ...board,
       labels: loop?.labels ?? {},
@@ -780,7 +832,7 @@ commands.next = async () => {
       issue: picked.kind === "issue" ? picked.next?.number ?? null : null,
       pr: picked.kind === "pr" ? picked.next?.number ?? null : null,
     });
-    writeSession({ ...session, role: picked.role, target });
+    await writeSession({ ...session, role: picked.role, target });
   }
   const files = roleFiles(picked.role);
   out(
@@ -852,13 +904,57 @@ const runCommand = (commandLine, { cwd: dir, timeoutSeconds }) => {
   return { status: run.status, stdout: run.stdout ?? "", stderr: run.stderr ?? "", durationMs: Date.now() - started };
 };
 
+commands.results = async () => {
+  const filters = {};
+  for (const field of ["id", "pr"]) {
+    if (!flag(field)) continue;
+    const value = option(field);
+    if (!/^[1-9][0-9]*$/.test(value ?? "") || !Number.isSafeInteger(Number(value))) {
+      throw new UsageError(`--${field} requires a positive integer`);
+    }
+    filters[field] = `eq.${value}`;
+  }
+  if (flag("sha")) {
+    const sha = option("sha");
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(sha ?? "")) {
+      throw new UsageError("--sha requires the full commit SHA");
+    }
+    filters.commit_sha = `eq.${sha.toLowerCase()}`;
+  }
+  const limit = flag("limit") ? Number(option("limit")) : 20;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new UsageError("--limit must be between 1 and 100");
+  }
+  const results = await memory.select("swarm_results", { filters, limit, order: "created_at.desc,id.desc" });
+  out({ results }, results.length ? results.map((row) =>
+    `#${row.id} ${row.passed ? "PASS" : "FAIL"} · ${row.commit_sha ?? "no SHA"} · PR ${row.pr ?? "—"} · ${row.details?.reason ?? row.mode}`,
+  ).join("\n") : "No matching referee results.");
+  return EXIT.OK;
+};
+
 commands.referee = async () => {
   const { config, problems } = loadSwarmConfig();
   if (problems.length) throw new Error(`fix .rallypoint/swarm.json first: ${problems.join("; ")}`);
+  if (flag("skip-setup") && !flag("no-record")) throw new UsageError("--skip-setup requires --no-record");
   const loop = loadLoopConfig();
   const measure = config.measure;
   const session = readSession();
   const head = git("rev-parse", "HEAD");
+
+  const pr = intOrNull(option("pr"));
+  const verifyPrHead = pr && !flag("no-record") && memory.canWrite();
+  const requireCleanHead = () => {
+    if (git("rev-parse", "HEAD") !== head || git("status", "--porcelain", "--untracked-files=no")) {
+      throw new Error("The referee requires the original committed PR head and a clean tracked working tree. No result recorded.");
+    }
+  };
+  if (verifyPrHead) {
+    requireCleanHead();
+    const pull = ghJson("api", `repos/{owner}/{repo}/pulls/${pr}`);
+    if (pull?.head?.sha !== head) {
+      throw new Error(`Checkout HEAD ${head} does not match PR #${pr} head ${pull?.head?.sha ?? "unknown"}. No result recorded.`);
+    }
+  }
 
   let baselineCwd = null;
   let baselineSha = null;
@@ -891,6 +987,15 @@ commands.referee = async () => {
   heartbeat?.on("error", (error) => console.error(`swarm heartbeat: ${error.message}`));
   let result;
   try {
+    if (measure.setup && measure.mode !== "review" && !flag("skip-setup")) {
+      for (const directory of new Set([cwd, baselineCwd].filter(Boolean))) {
+        const setup = runCommand(measure.setup, { cwd: directory, timeoutSeconds: measure.timeoutSeconds });
+        if (setup.status !== 0) {
+          const tail = `${setup.stdout}\n${setup.stderr}`.trim().split("\n").slice(-12).join("\n");
+          throw new Error(`Referee setup failed in ${directory}; no result recorded.\n${tail}`);
+        }
+      }
+    }
     result = referee({ measure, runCommand, cwd, baselineCwd, requireBaseline: !flag("first") });
   } finally {
     heartbeat?.kill();
@@ -903,11 +1008,12 @@ commands.referee = async () => {
     }
   }
 
+  if (verifyPrHead) requireCleanHead();
   const row = {
     session_id: session?.id ?? null,
     target: option("target") ?? session?.target ?? null,
     issue: intOrNull(option("issue")),
-    pr: intOrNull(option("pr")),
+    pr,
     commit_sha: head,
     baseline_sha: baselineSha,
     mode: result.mode,
@@ -1132,9 +1238,14 @@ commands.plan = async () => {
   if (!Array.isArray(tasks) || tasks.length === 0) throw new UsageError("plan.json must be an array of tasks (or {tasks: [...]})");
 
   const problems = [];
+  const { parseBlockedBy, readBlockerStates } = await import(new URL("../scripts/lib/blocked-by.mjs", import.meta.url).href);
+  const dependencies = tasks.map((task) => parseBlockedBy(task?.body));
+  const blockedLabel = loadLoopConfig()?.labels?.blocked ?? "status:blocked";
   tasks.forEach((task, i) => {
     if (!task.title) problems.push(`task ${i}: title is required`);
-    if (!task.body) problems.push(`task ${i}: body with acceptance criteria is required`);
+    if (typeof task.body !== "string" || !task.body.trim()) problems.push(`task ${i}: body with acceptance criteria is required`);
+    const dependency = dependencies[i];
+    if (dependency.kind === "unparseable") problems.push(`task ${i}: ${dependency.reason}`);
     if (task.target && !targetIds.has(task.target)) problems.push(`task ${i}: unknown target "${task.target}"`);
     if (task.prio && !PRIORITIES.has(task.prio)) problems.push(`task ${i}: prio must be p0–p3`);
   });
@@ -1146,7 +1257,13 @@ commands.plan = async () => {
   } catch (error) {
     throw new Error(`could not list labels (is gh authenticated?): ${error.message.split("\n")[0]}`);
   }
-  const { create, unknown } = planLabels(config, tasks, existing);
+  const blockers = [...new Set(dependencies.flatMap((dependency) => dependency.blockers ?? []))];
+  const blockerStates = blockers.length ? readBlockerStates({ gh, blockers }) : new Map();
+  const plannedTasks = tasks.map((task, index) => {
+    if (!dependencies[index].blockers?.some((blocker) => blockerStates.get(blocker)?.state !== "CLOSED")) return task;
+    return { ...task, labels: [...new Set([...(task.labels ?? []), blockedLabel])] };
+  });
+  const { create, unknown } = planLabels(config, plannedTasks, existing);
   if (unknown.length) {
     throw new UsageError(`these labels do not exist yet; create them first: ${unknown.join(", ")}`);
   }
@@ -1157,7 +1274,7 @@ commands.plan = async () => {
   }
 
   const created = [];
-  for (const task of tasks) {
+  for (const task of plannedTasks) {
     const trailer = [
       task.target ? `Target: ${task.target}` : null,
       task.concept ? `Concept: ${task.concept}` : null,
@@ -1367,9 +1484,9 @@ const validateDispatch = async (runtime, repository, dispatcher) => {
   const loop = loadLoopConfig();
   let item = null;
   if (ref) {
-    item = exactQueue({ role, ref, target, labels: loop?.labels ?? {} }).item;
+    ({ item } = await exactQueue({ role, ref, target, labels: loop?.labels ?? {} }));
   } else {
-    const board = await gatherBoard(config, loop);
+    const board = await gatherBoard(config, loop, role === "janitor");
     const queues = computeQueues({
       ...board,
       labels: loop?.labels ?? {},
@@ -1388,7 +1505,9 @@ const validateDispatch = async (runtime, repository, dispatcher) => {
     `Spawn limit per agent: at most ${spawnLimit} direct child sessions and subagents combined at a time.`,
     dispatcher
       ? `Use the conductor's registered session and exact assignment as agent ${agent}. Use its RALLYPOINT_SWARM_SESSION_PATH and do not run prepare or next.`
-      : `Use \`${cli} prepare --agent ${agent}\` and then \`${next}\`.`,
+      : ref
+        ? `Register directly with \`${cli} prepare --agent ${agent} --role ${role}${target ? ` --target ${JSON.stringify(target)}` : ""} --${ref.kind} ${ref.number}\`. The dispatcher already checked the exact assignment; skip swarm next.`
+        : `Use \`${cli} prepare --agent ${agent}\` and then \`${next}\`.`,
     dispatcher ? `Declare --dispatched-by ${dispatcher} on every claim or recorded verdict.` : "",
     "The dispatcher owns any role lease and verifies your retro; do not acquire or release that lease yourself.",
     ref ? `Work only on ${ref.kind === "pr" ? "pull request" : "issue"} #${ref.number}. Stop if it is unavailable; never substitute another item.` : "",
@@ -1486,11 +1605,19 @@ commands.dispatch = async () => {
       throw new UsageError("claude-cloud requires a pushed branch with an upstream and no unpushed commits");
     }
   }
-  const heldLease = await acquireRoleLease(plan);
+  if (plan && runtime === "codex-local") {
+    const probe = probeCodexLocal({ cwd: root });
+    if (!probe.ok) throw new Error(probe.detail);
+  }
   if (runtime !== "codex-cloud" && runtime !== "claude-cloud") {
-    const childSessionPath = join(dirname(sessionPath()), "dispatched", `${plan?.agent ?? randomBytes(5).toString("hex")}.json`);
+    const childSessionDir = mkdtempSync(join(tmpdir(), "rallypoint-dispatch-"));
+    const childSessionPath = join(childSessionDir, "session.json");
     const childEnv = { ...process.env, RALLYPOINT_SWARM_SESSION_PATH: childSessionPath };
     delete childEnv.RALLYPOINT_SWARM_SESSION;
+    const heldLease = await acquireRoleLease(plan).catch((error) => {
+      rmSync(childSessionDir, { recursive: true, force: true });
+      throw error;
+    });
     let beating = false;
     const timer = memory.canWrite() ? setInterval(async () => {
       if (beating) return;
@@ -1515,6 +1642,7 @@ commands.dispatch = async () => {
     }
     const completion = plan && childStatus === 0 ? await awaitRoleRetro(plan, maxWaitMs) : null;
     if (completion) releaseRoleLease(heldLease);
+    if (completion || !plan) rmSync(childSessionDir, { recursive: true, force: true });
     out(
       plan
         ? { runtime, childStatus, sessionId: completion?.session.id ?? null, retro: completion?.retro ?? null }
@@ -1526,6 +1654,7 @@ commands.dispatch = async () => {
     return childStatus === 0 ? EXIT.OK : EXIT.ERROR;
   }
 
+  const heldLease = await acquireRoleLease(plan);
   if (runtime === "claude-cloud") {
     const result = await dispatchClaudeCloud({ cwd: root, prompt });
     console.error(`Claude Cloud session submitted: ${result.sessionUrl}`);

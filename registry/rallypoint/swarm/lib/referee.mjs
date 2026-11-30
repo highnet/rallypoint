@@ -66,6 +66,9 @@ export const validateMeasure = (measure) => {
   const problems = [];
   if (!measure || typeof measure !== "object") return ["measure is missing"];
   const mode = measure.mode ?? "review";
+  if (measure.setup !== undefined && (typeof measure.setup !== "string" || !measure.setup.trim())) {
+    problems.push("measure.setup must be a non-empty command");
+  }
   if (!MODES.includes(mode)) problems.push(`measure.mode must be one of ${MODES.join(", ")}`);
   if (mode === "score") {
     if (!measure.command) problems.push("measure.command is required in score mode");

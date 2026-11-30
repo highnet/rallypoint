@@ -1,22 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
-import { SessionPrompts } from "../_components/learn";
-import { CopyBlock, Empty, Gate, GithubProblem, PageHead, Section, sectionHeadingId, SectionContents, RelatedLinks } from "../_components/states";
-import { buildSkillPrompts } from "../_lib/protocol";
-import { swarmConfig } from "../swarm.config";
+import { SkillSources } from "../_components/learn";
+import { Gate, PageHead, RelatedLinks, SectionContents, sectionHeadingId } from "../_components/states";
 import { getSkills, getSwarmContext } from "../_lib/queries";
 
 export const metadata: Metadata = { title: "Skills" };
-
-/**
- * The open file's anchor, unique per file. With Cache Components a page you
- * left can stay mounted, hidden, so two `?file=` views may share the
- * document; a fixed `#file` could then scroll to the hidden one.
- */
-function fileAnchor(path: string): string {
-  return `file-${path.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-}
 
 export default async function SkillsPage({
   searchParams,
@@ -27,79 +15,22 @@ export default async function SkillsPage({
   const selected = typeof params.file === "string" ? params.file : undefined;
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
-  const { repo, folders, file, branch } = await getSkills(selected);
-  const installedPaths = folders.flatMap(({ entries }) => entries.map(({ path }) => path));
-  const prompts = repo && branch ? buildSkillPrompts(repo, branch, installedPaths, swarmConfig.targets) : [];
-  // One banner for the whole page: the three folders fail for the same reason.
-  const firstError = folders.find((folder) => folder.error)?.error ?? null;
+  const { repo, folders, file } = await getSkills(selected);
 
   return (
     <>
       <PageHead
         title="Skills"
-        lede="The role prompts, skills and playbooks the swarm works from, read from the repository. The improver tunes these; the referee, review and merge rules stay frozen."
+        lede="Coding-agent skills maintained in this repository. Browse their source by installation directory."
       />
-      {firstError ? (
-        <GithubProblem failure={firstError}>
-          <p className="rp-soft">These files are read from the repository, so nothing below can be listed until then.</p>
-        </GithubProblem>
-      ) : null}
-      {!repo ? null : (
+      {repo ? (
         <>
-          <SectionContents sections={[
-            { id: "skills-prompts", label: "Start a session" },
-            ...folders.map((folder) => ({ id: sectionHeadingId(folder.label), label: folder.label })),
-          ]} />
-          <SessionPrompts
-            prefix="rp-skill-prompt"
-            prompts={prompts}
-            sectionId="skills-prompts"
-            unavailable={branch ? "No operational skills were found." : "The repository’s default branch is unavailable."}
+          <SectionContents
+            sections={folders.map(({ label }) => ({ id: sectionHeadingId(label), label }))}
           />
-          {folders.map((folder) => (
-            <Section key={folder.path} lede={<code>{folder.path}/</code>} title={folder.label}>
-              {folder.error ? (
-                <p className="rp-soft">Not read: GitHub refused the request (see above). This is not an empty folder.</p>
-              ) : folder.entries.length === 0 ? (
-                <Empty>No files here yet.</Empty>
-              ) : (
-                <ul className="rp-list rp-files">
-                  {folder.entries.map((entry) => (
-                    <li key={entry.path}>
-                      <Link
-                        aria-current={file?.path === entry.path ? "true" : undefined}
-                        className="rp-mono"
-                        href={`/swarm/skills?file=${encodeURIComponent(entry.path)}#${fileAnchor(entry.path)}`}
-                      >
-                        {entry.name}
-                      </Link>{" "}
-                      <a className="rp-soft" href={entry.url} rel="noreferrer" target="_blank">
-                        on GitHub
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-          ))}
-          {file ? (
-            <Section id={fileAnchor(file.path)} title={file.path}>
-              {file.error ? (
-                <GithubProblem failure={file.error} />
-              ) : file.text === null ? null : (
-                <CopyBlock
-                  className="rp-file"
-                  id={`${fileAnchor(file.path)}-text`}
-                  label={`Copy source: ${file.path}`}
-                  buttonText="Copy source"
-                  tabIndex={0}
-                  text={file.text}
-                />
-              )}
-            </Section>
-          ) : null}
+          <SkillSources route="/swarm/skills" folders={folders} file={file} />
         </>
-      )}
+      ) : null}
       <RelatedLinks links={[
         { href: "/swarm/protocol", label: "Read the protocol" },
         { href: "/swarm/targets", label: "Explore targets" },

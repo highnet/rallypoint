@@ -778,10 +778,23 @@ export async function getHowItWorks(settings: SwarmSettings) {
 
 /* ───────────────────────── Skills (GitHub contents) ───────────────────────── */
 
-/** The tunable folders the Skills page lists (CONTRACT.md `tunablePaths`). */
-export const SKILL_FOLDERS = [
+const REPOSITORY_SKILL_FOLDERS = [
+  { path: ".agents/skills", label: "Agent skills" },
+  { path: ".claude/skills", label: "Claude Code skills" },
+];
+
+const RALLYPOINT_SKILL_NAMES = new Set([
+  "swarm-agent",
+  "swarm-conductor",
+  "swarm-genesis",
+  "swarm-steward",
+  "swarm-strategist",
+]);
+
+/** Rallypoint source folders shown on Protocol. */
+const PROTOCOL_SKILL_FOLDERS = [
   { path: ".rallypoint/roles", label: "Role prompts" },
-  { path: ".rallypoint/swarm/skills", label: "Skills" },
+  { path: ".rallypoint/swarm/skills", label: "Swarm skills" },
   { path: ".rallypoint/swarm/playbooks", label: "Playbooks" },
 ] as const;
 
@@ -793,11 +806,40 @@ export type SkillFolder = {
   error: GithubFailure | null;
 };
 
+export type SkillFile = { path: string; text: string | null; error: GithubFailure | null };
+
 export async function getSkills(selected?: string) {
   const repo = readGithubRepo();
+  const folders = repo ? await Promise.all(REPOSITORY_SKILL_FOLDERS.map(readSkillManifests)) : [];
+  return { repo, folders, file: await readListedFile(folders, selected) };
+}
+
+async function readSkillManifests(folder: { path: string; label: string }): Promise<SkillFolder> {
+  const root = await listDirectory(folder.path);
+  if (!root.ok) return { ...folder, entries: [], error: root };
+
+  const directories = root.data.filter(
+    (entry) => entry.type === "dir" && !RALLYPOINT_SKILL_NAMES.has(entry.name),
+  );
+  const manifests = await Promise.all(
+    directories.map(async (directory) => ({ directory, result: await listDirectory(directory.path) })),
+  );
+  const entries = manifests.flatMap(({ directory, result }) => {
+    if (!result.ok) return [];
+    const manifest = result.data.find((entry) => entry.type === "file" && entry.name === "SKILL.md");
+    return manifest ? [{ ...manifest, name: directory.name }] : [];
+  });
+  const failure = manifests.find(({ result }) => !result.ok)?.result;
+  return { ...folder, entries, error: failure && !failure.ok ? failure : null };
+}
+
+export async function getProtocolSkills(selected?: string) {
+  const repo = readGithubRepo();
+  if (!repo) return { repo, branch: null, folders: [], file: null };
+
   const [folders, branch] = await Promise.all([
     Promise.all(
-      SKILL_FOLDERS.map(async (folder): Promise<SkillFolder> => {
+      PROTOCOL_SKILL_FOLDERS.map(async (folder): Promise<SkillFolder> => {
         const read = await listDirectory(folder.path);
         return {
           ...folder,
@@ -808,7 +850,11 @@ export async function getSkills(selected?: string) {
     ),
     readDefaultBranch(),
   ]);
-  let file: { path: string; text: string | null; error: GithubFailure | null } | null = null;
+  return { repo, folders, file: await readListedFile(folders, selected), branch };
+}
+
+async function readListedFile(folders: SkillFolder[], selected?: string) {
+  let file: SkillFile | null = null;
   // Only files the listing returned can be opened, so the query string cannot
   // read anything else in the repository.
   const allowed = folders.flatMap((folder) => folder.entries.map((entry) => entry.path));
@@ -816,5 +862,5 @@ export async function getSkills(selected?: string) {
     const read = await readFile(selected);
     file = { path: selected, text: read.ok ? read.data : null, error: read.ok ? null : read };
   }
-  return { repo, folders, file, branch };
+  return file;
 }

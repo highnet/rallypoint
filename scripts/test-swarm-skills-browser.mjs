@@ -19,6 +19,9 @@ const roleCommands = {
   genesis: "doctor",
 };
 const skillPath = (role) => `.rallypoint/swarm/skills/swarm-${role}.md`;
+const projectSkillDir = ".agents/skills/project-checks";
+const projectSkillPath = `${projectSkillDir}/SKILL.md`;
+const projectSkillText = "# Project checks";
 const sourceText = "# Fixture skill\n\nFollow the installed role.";
 let conceptState = "recorded";
 let privateMode = false;
@@ -113,6 +116,17 @@ const mock = createServer((request, response) => {
         (!messageId || messageId === `eq.${row.id}`) && (!parents || parents.includes(String(row.thread_id)))
       )));
     }
+  } else if (pathname === "/repos/fixture/project/contents/.agents/skills") {
+    response.end(JSON.stringify([
+      { name: "project-checks", path: projectSkillDir, type: "dir" },
+      { name: "swarm-agent", path: ".agents/skills/swarm-agent", type: "dir" },
+    ]));
+  } else if (pathname.endsWith(`/${projectSkillDir}`)) {
+    response.end(JSON.stringify([
+      { name: "SKILL.md", path: projectSkillPath, type: "file", html_url: "https://example.com/project-checks" },
+    ]));
+  } else if (pathname.endsWith(`/${projectSkillPath}`)) {
+    response.end(projectSkillText);
   } else if (pathname.endsWith("/swarm/skills")) {
     response.end(JSON.stringify(Object.keys(roleCommands).map((role) => ({
       name: `swarm-${role}.md`,
@@ -174,9 +188,21 @@ try {
   });
   const page = await context.newPage();
   await page.goto(`${origin}/swarm/skills`);
+  const projectSkill = page.getByRole("link", { name: "project-checks", exact: true });
+  await projectSkill.waitFor();
+  assert.equal(await page.getByRole("button", { name: /^Copy prompt:/ }).count(), 0);
+  assert.equal(await page.getByRole("link", { name: /swarm-agent/ }).count(), 0);
+  await projectSkill.click();
+  const projectCopy = page.getByRole("button", { name: `Copy source: ${projectSkillPath}` });
+  await projectCopy.press("Enter");
+  await projectCopy.locator("xpath=..").getByRole("status").filter({ hasText: "Copied to the clipboard." }).waitFor({ state: "attached" });
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), projectSkillText);
+
+  await page.goto(`${origin}/swarm/protocol`);
   await page.getByRole("heading", { name: "Start a session" }).waitFor();
+  assert.equal(await projectSkill.count(), 0);
   const buttons = page.getByRole("button", { name: /^Copy prompt:/ });
-  assert.equal(await buttons.count(), 6);
+  assert.equal(await buttons.count(), 7);
   const seen = new Set();
   for (const button of await buttons.all()) {
     const card = button.locator("xpath=ancestor::li[1]");
@@ -184,7 +210,8 @@ try {
     const role = displayed.match(/Read and follow `.rallypoint\/swarm\/skills\/swarm-(\w+)\.md`/)?.[1];
     assert.ok(Object.hasOwn(roleCommands, role));
     const target = displayed.includes("Target: main");
-    seen.add(target ? "agent/main" : role);
+    const review = displayed.includes("--only merger,reviewer");
+    seen.add(target ? "agent/main" : review ? "review-queue" : role);
     assert.match(displayed, /^Repository: fixture\/project\nDefault branch: trunk\n/);
     assert.ok(displayed.includes(`swarm.mjs ${roleCommands[role]}${target ? " main" : ""}`));
     assert.match(displayed, /progress/i);
@@ -193,7 +220,7 @@ try {
     await card.getByRole("status").filter({ hasText: "Copied to the clipboard." }).waitFor({ state: "attached" });
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), displayed);
   }
-  assert.deepEqual(seen, new Set([...Object.keys(roleCommands), "agent/main"]));
+  assert.deepEqual(seen, new Set([...Object.keys(roleCommands), "agent/main", "review-queue"]));
 
   await page.getByRole("link", { name: "swarm-agent.md", exact: true }).click();
   const sourceButton = page.getByRole("button", { name: /^Copy source:/ });
@@ -223,9 +250,9 @@ try {
     assert.deepEqual(violations, []);
   };
   await assertAccessible();
-  console.log("Verified all six Skills prompts, raw source, keyboard, denied clipboard and mobile accessibility.");
+  console.log("Verified repository skill source, all seven Protocol prompts, raw source, keyboard, denied clipboard and mobile accessibility.");
 
-  for (const route of ["how-it-works", "protocol", "concepts"]) {
+  for (const route of ["how-it-works", "protocol", "concepts", "skills"]) {
     await page.goto(`${origin}/swarm/${route}`);
     const contents = page.getByRole("navigation", { name: "On this page" });
     await contents.waitFor();
@@ -259,7 +286,7 @@ try {
       assert.match(loopPrompt, /dispatch only worker and fixer/);
       assert.match(loopPrompt, /stop dispatching after 12 sessions total/);
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), loopPrompt);
-    } else {
+    } else if (route === "concepts") {
       await page.getByRole("link", { name: "Reuse work", exact: true }).press("Enter");
       await page.waitForURL(`${origin}/swarm/concepts#concept-evidence-reuse-work`);
       await page.locator("summary").filter({ hasText: "1 trial" }).press("Enter");

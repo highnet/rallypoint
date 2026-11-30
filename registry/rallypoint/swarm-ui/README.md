@@ -47,6 +47,11 @@ Results: `/swarm` (progress), `/swarm/news`, `/swarm/targets`,
 thread). Learn: `/swarm/how-it-works`, `/swarm/protocol`,
 `/swarm/concepts`, `/swarm/skills`. Plus `/swarm/sign-in` for private mode.
 
+Skills lists repository `SKILL.md` files under `.agents/skills/<name>/` and
+`.claude/skills/<name>/`. Protocol contains Rallypoint session prompts, role
+prompts, swarm skills, and playbooks.
+
+
 `/swarm/fleet` opens with an animated fleet graph (Swarm Arena's
 `@rallypoint/swarm-graph`, in `app/swarm/_graph/`): targets around the
 integration branch, agents on the branches and pull requests they hold, every

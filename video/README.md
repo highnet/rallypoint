@@ -1,0 +1,33 @@
+# Swarm Arena film
+
+[Script and shot list](script.md). Capture uses the public Rallypoint wizard and Arena. The walkthrough goes through all seven wizard steps, shows the generated launch instructions, and cuts to the existing Arena deployment. A new swarm is not launched during capture.
+
+## Build the cuts
+
+Use Node 22.18 or later, Chromium, ffmpeg (H.264, libass and drawtext), and [Seekreel](https://github.com/highnet/seekreel). These scripts were prepared with Seekreel commit `8bdbfc6e21715fc43cc008bd22d266d2c6686174`.
+
+Set `SEEKREEL_DIR` to the Seekreel checkout, install its runtime dependencies, and set `CHROMIUM` if Chromium is installed somewhere other than `/usr/bin/chromium`. Keep recordings and rendered media outside this repository.
+
+```sh
+out=/absolute/path/to/film-work
+PLAYWRIGHT_MODULE="$SEEKREEL_DIR/node_modules/playwright-core/index.mjs" node video/capture.mjs "$out"
+node video/prepare.mjs "$out"
+for cut in short full; do
+  node "$SEEKREEL_DIR/bin/seekreel.ts" footage -c "$out/$cut.seekreel.json"
+  node video/encode.mjs "$out" "$cut" --draft
+done
+```
+
+The capture walks the public UI and advances moves in a replay from the cited chess match. Seekreel places the screen frames on a timeline. The draft uses script-timed captions for review.
+
+## Narrate and publish
+
+Provide `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `MUX_TOKEN_ID`, and `MUX_TOKEN_SECRET` through the execution environment. The voice ID should identify Joaqun. The narration script uses Eleven v4 and retains its timestamp alignment for the burned-in captions. The publish script waits for Mux encoding and prints the playback URL.
+
+```sh
+for cut in short full; do
+  node video/narrate.mjs "$out" "$cut"
+  node video/encode.mjs "$out" "$cut"
+  node video/publish.mjs "$out/swarm-arena-$cut.mp4"
+done
+```

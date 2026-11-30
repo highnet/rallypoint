@@ -472,7 +472,7 @@ await test("message board: threads group replies of replies under their root, ne
   assert.equal(cycle.length, 1, "a thread_id cycle cannot loop forever");
 });
 
-await test("message board: kind and ref filters come from the URL and match whole threads", () => {
+await test("message board: kind, ref and waiting filters come from the URL and match whole threads", () => {
   const built = threads.buildThreads([
     msg(1, 0, { kind: "question", ref: "PR #12" }),
     msg(2, 1, { thread_id: 1, kind: "answer" }),
@@ -480,14 +480,17 @@ await test("message board: kind and ref filters come from the URL and match whol
   ]);
   assert.deepEqual(threads.parseThreadFilter({ kind: "answer", ref: "12" }), { kind: "answer", ref: "#12" });
   assert.deepEqual(threads.parseThreadFilter({ kind: "nonsense", ref: ["#7", "8"] }), { ref: "#7" });
+  assert.deepEqual(threads.parseThreadFilter({ state: "waiting" }), { waiting: true });
   assert.deepEqual(threads.parseThreadFilter({}), {});
   const ids = (filter) => threads.filterThreads(built, filter).map((t) => t.root.id);
   assert.deepEqual(ids({ kind: "answer" }), [1], "a kind matches when any message in the thread has it");
   assert.deepEqual(ids({ kind: "proposal" }), [3]);
+  assert.deepEqual(ids({ waiting: true }), [3], "only the proposal is still waiting");
   assert.deepEqual(ids({ ref: "#12" }), [1], "`PR #12` and `12` are the same ref");
   assert.deepEqual(ids({ ref: "#7" }), [3], "a ref cited only in the body counts");
   assert.deepEqual(ids({ kind: "question", ref: "#7" }), []);
   assert.equal(threads.threadFilterHref({ kind: "question", ref: "#12" }), "/swarm/messages?kind=question&ref=12");
+  assert.equal(threads.threadFilterHref({ waiting: true, ref: "#7" }), "/swarm/messages?ref=7&state=waiting");
   assert.equal(threads.threadFilterHref({}), "/swarm/messages");
   assert.deepEqual(threads.refCounts(built), [["#7", 1], ["#12", 1]]);
   assert.equal(threads.kindCounts(built).question, 1);

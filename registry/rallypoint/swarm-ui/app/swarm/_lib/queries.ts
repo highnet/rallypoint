@@ -4,7 +4,7 @@ import { cache } from "react";
 import { swarmConfig } from "../swarm.config";
 import type { SwarmInput } from "../_graph/model";
 import type { MeasureMode, SwarmTarget } from "./config-types";
-import { fleetLabelSector, LIVE_WINDOW_MS, toSwarmInput } from "./fleet-graph";
+import { fleetLabelSector, isLiveSession, LIVE_WINDOW_MS, toSwarmInput } from "./fleet-graph";
 import { word } from "./format";
 import {
   deliveryOf,
@@ -439,6 +439,7 @@ export async function getFleet(): Promise<{ fleet: FleetRow[]; errors: Errors }>
 
 export type FleetGraphData = {
   input: SwarmInput;
+  recentInactive: SessionRow[];
   /** Why the graph shows memory only, when GitHub could not be read. */
   githubNote: string | null;
   delivery: Delivery | null;
@@ -493,8 +494,9 @@ export async function getFleetGraph(): Promise<FleetGraphData> {
     });
     missingPaths = changedPaths.size !== prs.length || files.some((result) => result?.truncated);
   }
+  const now = Date.now();
   const input = toSwarmInput({
-    now: Date.now(),
+    now,
     integrationBranch: swarmConfig.integrationBranch || defaultBranch || "main",
     branchPrefix: swarmConfig.branchPrefix,
     targets,
@@ -515,7 +517,9 @@ export async function getFleetGraph(): Promise<FleetGraphData> {
         missingPaths ? "Changed paths were unavailable for some pull requests." : null,
       ].filter(Boolean).join(" ") || null
     : `GitHub is unavailable. ${github.message}`;
-  return { input, githubNote, delivery: github.ok ? deliveryOf(github.items) : null, errors };
+  const recentInactive = sessionRows.filter((session) => session.status === "abandoned" ||
+    (session.status === "working" && !isLiveSession(session, now))).slice(0, 5);
+  return { input, recentInactive, githubNote, delivery: github.ok ? deliveryOf(github.items) : null, errors };
 }
 
 /* ───────────────────────── Sessions ───────────────────────── */

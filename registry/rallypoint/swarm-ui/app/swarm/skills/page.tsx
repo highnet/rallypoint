@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { LearnContents, LearnLinks, SessionPrompts } from "../_components/learn";
-import { CopyBlock, Empty, Gate, GithubProblem, PageHead, Section, sectionHeadingId } from "../_components/states";
+import { SessionPrompts } from "../_components/learn";
+import { CopyBlock, Empty, Gate, GithubProblem, PageHead, Section, sectionHeadingId, SectionContents, RelatedLinks } from "../_components/states";
 import { buildSkillPrompts } from "../_lib/protocol";
 import { swarmConfig } from "../swarm.config";
 import { getSkills, getSwarmContext } from "../_lib/queries";
@@ -46,7 +46,7 @@ export default async function SkillsPage({
       ) : null}
       {!repo ? null : (
         <>
-          <LearnContents sections={[
+          <SectionContents sections={[
             { id: "skills-prompts", label: "Start a session" },
             ...folders.map((folder) => ({ id: sectionHeadingId(folder.label), label: folder.label })),
           ]} />
@@ -100,7 +100,7 @@ export default async function SkillsPage({
           ) : null}
         </>
       )}
-      <LearnLinks links={[
+      <RelatedLinks links={[
         { href: "/swarm/protocol", label: "Read the protocol" },
         { href: "/swarm/targets", label: "Explore targets" },
         { href: "/swarm/sessions", label: "See past sessions" },

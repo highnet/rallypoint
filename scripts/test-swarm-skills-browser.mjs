@@ -23,6 +23,19 @@ const sourceText = "# Fixture skill\n\nFollow the installed role.";
 let conceptState = "recorded";
 let privateMode = false;
 let resultsState = "recorded";
+let operationsState = "recorded";
+const now = Date.now();
+const ago = (minutes) => new Date(now - minutes * 60_000).toISOString();
+const activeSession = {
+  id: "active", agent: "fixture-worker", role: "worker", target: "main", issue: 45, pr: null,
+  status: "working", summary: null, started_at: ago(7), last_seen_at: ago(1), ended_at: null,
+};
+const silentSession = { ...activeSession, id: "silent", agent: "fixture-silent", started_at: ago(30), last_seen_at: ago(20) };
+const records = [
+  { id: 21, thread_id: null, session_id: "active", author: "fixture-worker", kind: "question", ref: "#45", topic: "Which checks should run?", body: "Please confirm the affected checks.", created_at: ago(5) },
+  { id: 22, thread_id: null, session_id: "silent", author: "fixture-silent", kind: "note", ref: null, topic: "Notes on the queue", body: "The queue is ready.", created_at: ago(4) },
+  { id: 23, thread_id: 22, session_id: "active", author: "fixture-worker", kind: "answer", ref: null, topic: null, body: "Acknowledged.", created_at: ago(3) },
+];
 const version = {
   id: 11, target: "main", version: "v1.2.3", score: 9, pr: 43,
   commit_sha: "23456789", notes: "Consolidated the checks.", created_at: "2026-05-03T00:00:00Z",
@@ -33,10 +46,16 @@ const burial = {
   numbers: { checks: "3 of 4" }, created_at: "2026-05-04T00:00:00Z",
 };
 const mock = createServer((request, response) => {
-  const { pathname } = new URL(request.url, "http://localhost");
+  const { pathname, searchParams } = new URL(request.url, "http://localhost");
   response.setHeader("content-type", "application/json");
   if (pathname === "/repos/fixture/project") {
     response.end(JSON.stringify({ default_branch: "trunk" }));
+  } else if (pathname === "/repos/fixture/project/issues") {
+    response.end(JSON.stringify([{
+      number: 45, title: "Check the fixture task", html_url: "https://example.com/issue/45",
+      state: "open", labels: [{ name: "target:main", color: "1d76db" }],
+      updated_at: ago(2), created_at: ago(25), closed_at: null,
+    }]));
   } else if (pathname.endsWith("/swarm_settings")) {
     response.end(JSON.stringify([{ key: "visibility", value: privateMode ? "private" : "public" }]));
   } else if (pathname.endsWith("/swarm_concepts")) {
@@ -67,11 +86,32 @@ const mock = createServer((request, response) => {
       ]));
     }
   } else if (pathname.endsWith("/swarm_fleet")) {
-    if (resultsState === "unavailable") {
+    if (resultsState === "unavailable" || operationsState === "unavailable") {
       response.statusCode = 503;
       response.end(JSON.stringify({ message: "Fixture fleet outage" }));
     } else {
-      response.end("[]");
+      response.end(JSON.stringify(operationsState === "empty" ? [] : [
+        { ...activeSession, latest_note: "Checking the generated app.", latest_note_at: ago(1) },
+      ]));
+    }
+  } else if (pathname.endsWith("/swarm_sessions")) {
+    const candidates = searchParams.has("last_seen_at") ? [silentSession] : [activeSession, silentSession];
+    response.setHeader("content-range", "0-1/2");
+    response.end(JSON.stringify(operationsState === "empty" ? [] : candidates));
+  } else if (pathname.endsWith("/swarm_progress")) {
+    response.end(JSON.stringify([{ id: 1, session_id: "active", note: "Checking the generated app.", created_at: ago(1) }]));
+  } else if (pathname.endsWith("/swarm_retros")) {
+    response.end(JSON.stringify([{ id: 1, session_id: "active", went_well: "Checks were clear.", friction: "None", suggestion: "Keep the fixture.", created_at: ago(1) }]));
+  } else if (pathname.endsWith("/swarm_messages")) {
+    if (operationsState === "unavailable") {
+      response.statusCode = 503;
+      response.end(JSON.stringify({ message: "Fixture messages outage" }));
+    } else {
+      const messageId = searchParams.get("id");
+      const parents = searchParams.get("thread_id")?.match(/\d+/g);
+      response.end(JSON.stringify(operationsState === "empty" ? [] : records.filter((row) =>
+        (!messageId || messageId === `eq.${row.id}`) && (!parents || parents.includes(String(row.thread_id)))
+      )));
     }
   } else if (pathname.endsWith("/swarm/skills")) {
     response.end(JSON.stringify(Object.keys(roleCommands).map((role) => ({
@@ -258,6 +298,51 @@ try {
   await page.getByText("Live session status is unavailable.", { exact: true }).waitFor();
   console.log("Verified Results history, filters, evidence, mobile accessibility, and empty and unavailable states.");
 
+  resultsState = "recorded";
+  for (const [route, heading] of [
+    ["fleet", "At work now"],
+    ["sessions", "Session history"],
+    ["rallypoint", "Rallypoint"],
+    ["board", "Activity records"],
+    ["messages", "Threads"],
+  ]) {
+    await page.goto(`${origin}/swarm/${route}`);
+    await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    await assertAccessible();
+  }
+  await page.goto(`${origin}/swarm/fleet`);
+  await page.locator("table").getByText("Checking the generated app.", { exact: false }).waitFor();
+  const motion = page.getByRole("group", { name: "Motion" });
+  await motion.getByRole("button", { name: "Off", pressed: true }).waitFor();
+  assert.equal(await motion.getByRole("button", { name: "Calm" }).isDisabled(), true);
+  await page.getByRole("link", { name: "fixture-silent", exact: true }).press("Enter");
+  await page.waitForURL(`${origin}/swarm/sessions?status=silent#session-silent`);
+  await page.locator("#session-silent").getByText("Silent since", { exact: false }).waitFor();
+  await page.goto(`${origin}/swarm/sessions#session-active`);
+  await page.locator("#session-active summary").press("Enter");
+  await page.getByText("Keep the fixture.", { exact: true }).waitFor();
+  await page.goto(`${origin}/swarm/rallypoint#lane-backlog`);
+  await page.locator("#lane-backlog").getByRole("link", { name: "Check the fixture task" }).waitFor();
+  await page.goto(`${origin}/swarm/board`);
+  await page.getByRole("link", { name: "Threads waiting for a reply" }).press("Enter");
+  await page.waitForURL(`${origin}/swarm/messages?state=waiting`);
+  assert.equal(await page.getByRole("link", { name: "Notes on the queue", exact: true }).count(), 0);
+  await page.getByRole("link", { name: "Which checks should run?", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Copy reply command", exact: true }).press("Enter");
+  await page.getByText("Copied to the clipboard.", { exact: true }).waitFor({ state: "attached" });
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /--thread 21 --ref "#45"/);
+
+  operationsState = "empty";
+  await page.goto(`${origin}/swarm/messages`);
+  await page.getByText("No messages yet.", { exact: false }).waitFor();
+  operationsState = "unavailable";
+  await page.reload();
+  await page.getByText("Threads are unavailable.", { exact: true }).waitFor();
+  await page.goto(`${origin}/swarm/fleet`);
+  await page.getByText("Live sessions are unavailable.", { exact: true }).waitFor();
+  console.log("Verified Swarm operations routes, live and silent sessions, delivery links, waiting threads, reply copy and mobile accessibility.");
+
   privateMode = true;
   for (const route of ["how-it-works", "protocol", "concepts", "skills"]) {
     await page.goto(`${origin}/swarm/${route}`);
@@ -265,6 +350,16 @@ try {
     assert.equal(await page.getByRole("navigation", { name: "On this page" }).count(), 0);
   }
   console.log("Verified Learn navigation, protocol prompts, concept trial evidence and mobile accessibility.");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  privateMode = false;
+  resultsState = "recorded";
+  operationsState = "recorded";
+  for (const route of ["fleet", "news", "skills"]) {
+    await page.goto(`${origin}/swarm/${route}`);
+    await page.locator("main h1").waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${route} fits desktop`);
+  }
+  execFileSync(process.execPath, ["node_modules/typescript/bin/tsc", "--noEmit"], { cwd: fixture, stdio: "inherit" });
 } finally {
   await browser?.close();
   if (server?.exitCode === null && !server.signalCode) {

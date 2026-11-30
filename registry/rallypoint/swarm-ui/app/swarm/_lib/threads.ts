@@ -25,7 +25,7 @@ export type Thread = {
   waiting: WaitingState | null;
 };
 
-export type ThreadFilter = { kind?: MessageKind; ref?: string };
+export type ThreadFilter = { kind?: MessageKind; ref?: string; waiting?: boolean };
 
 /**
  * A ref as a stable key: `#12` for anything naming a number (`12`, `#12`,
@@ -212,7 +212,8 @@ export function parseThreadFilter(params: Record<string, string | string[] | und
   const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   const kind = MESSAGE_KINDS.find((entry) => entry === one(params.kind));
   const ref = refKey(one(params.ref));
-  return { ...(kind ? { kind } : {}), ...(ref ? { ref } : {}) };
+  const waiting = one(params.state) === "waiting";
+  return { ...(kind ? { kind } : {}), ...(ref ? { ref } : {}), ...(waiting ? { waiting } : {}) };
 }
 
 /** A thread matches a kind when any of its messages has it, and a ref when it cites it. */
@@ -220,7 +221,8 @@ export function filterThreads(threads: Thread[], filter: ThreadFilter): Thread[]
   return threads.filter(
     (thread) =>
       (!filter.kind || thread.root.kind === filter.kind || thread.replies.some((reply) => reply.kind === filter.kind)) &&
-      (!filter.ref || thread.refs.includes(filter.ref)),
+      (!filter.ref || thread.refs.includes(filter.ref)) &&
+      (!filter.waiting || thread.waiting !== null),
   );
 }
 
@@ -229,6 +231,7 @@ export function threadFilterHref(filter: ThreadFilter, base = "/swarm/messages")
   const query = new URLSearchParams();
   if (filter.kind) query.set("kind", filter.kind);
   if (filter.ref) query.set("ref", refParam(filter.ref));
+  if (filter.waiting) query.set("state", "waiting");
   const text = query.toString();
   return text ? `${base}?${text}` : base;
 }

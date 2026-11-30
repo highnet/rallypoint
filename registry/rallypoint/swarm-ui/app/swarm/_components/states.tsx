@@ -276,3 +276,30 @@ export function FilterBar({
     </nav>
   );
 }
+
+type SectionLink = { id: string; label: string };
+
+export function SectionContents({ sections }: { sections: SectionLink[] }) {
+  if (sections.length === 0) return null;
+  return (
+    <nav aria-label="On this page" className="rp-section-links">
+      <ul>
+        {sections.map(({ id, label }) => (
+          <li key={id}><a href={`#${id}`}>{label}</a></li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+export function RelatedLinks({ links }: { links: Array<{ href: string; label: string }> }) {
+  return (
+    <nav aria-label="Continue exploring" className="rp-section-links">
+      <ul>
+        {links.map(({ href, label }) => (
+          <li key={href}><Link href={href}>{label}</Link></li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

@@ -197,7 +197,6 @@ export type SwarmGraphOptions = {
    * The host's one liveness rule (#200): whether a seat that says `working` still is at `nowMs`
    * (a recent heartbeat). It is asked again at every `now`, so a seat that goes quiet while a live
    * view is open turns idle and the `lifetimes` take it off. Absent, a `working` status is trusted.
-   * Either way, a seat whose work item has merged or closed is not working.
    */
   isLive?: ((agent: SwarmAgent, nowMs: number) => boolean) | null;
 };
@@ -392,14 +391,9 @@ export const buildSwarmGraph = (input: SwarmInput, options: SwarmGraphOptions = 
 
   const sectors = new Map(input.sectors.map((s) => [s.id, s]));
   const items = new Map(input.workItems.map((w) => [w.id, w]));
-  // Working means said and still true now: live by the host's rule, on work that is still open.
-  // Everyone else is idle from here on, and the lifetime rules below apply to them.
-  const finished = (a: SwarmAgent) => {
-    const stage = a.workItem ? items.get(a.workItem)?.stage : undefined;
-    return stage === 'merged' || stage === 'closed';
-  };
+  // Session heartbeat determines liveness, including while an agent wraps up merged work.
   const stillWorking = (a: SwarmAgent) =>
-    a.status === 'working' && (options.isLive?.(a, now) ?? true) && !finished(a);
+    a.status === 'working' && (options.isLive?.(a, now) ?? true);
   const inputAgents = input.agents.map((a): SwarmAgent =>
     a.status === 'working' && !stillWorking(a) ? { ...a, status: 'idle' } : a,
   );

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.16.1](https://github.com/highnet/rallypoint/compare/rallypoint-v0.16.0...rallypoint-v0.16.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* address recurring Swarm runtime and validation blockers ([#140](https://github.com/highnet/rallypoint/issues/140)) ([8739ab9](https://github.com/highnet/rallypoint/commit/8739ab96de808834a37e8e7bb212365b76083dcc))
+* **loop:** allow fresh author-dispatched review ([#134](https://github.com/highnet/rallypoint/issues/134)) ([2abfc0d](https://github.com/highnet/rallypoint/commit/2abfc0d9010d132a206c8b60018a973ecb639534))
+* **swarm:** exclude human holds from finish-first queues ([#138](https://github.com/highnet/rallypoint/issues/138)) ([61ead23](https://github.com/highnet/rallypoint/commit/61ead235b84eefa11b084942505f07f026e7621e))
+* **swarm:** keep dispatching through item-level holds ([#137](https://github.com/highnet/rallypoint/issues/137)) ([2202303](https://github.com/highnet/rallypoint/commit/2202303d525cdf877e7e424cd3494fe0538d0169))
+
 ## [0.16.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.15.3...rallypoint-v0.16.0) (2026-11-30)
 
 

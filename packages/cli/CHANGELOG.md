@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.15.1](https://github.com/highnet/rallypoint/compare/rallypoint-v0.15.0...rallypoint-v0.15.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **swarm-ui:** align the streamed loading fallback with the content gutter ([5b75547](https://github.com/highnet/rallypoint/commit/5b7554720d80db5c1140b2ff6cb396aae8c78150))
+* **swarm-ui:** defer header session expiry until request time ([5870a57](https://github.com/highnet/rallypoint/commit/5870a57a3fe45c8fcbdc862b69403a98ab494a6a))
+* **swarm-ui:** expose Fleet graph controls and distinguish its credit link ([2cbb308](https://github.com/highnet/rallypoint/commit/2cbb3085990720f197cf7b2ebddec061dace5fb8))
+* **swarm-ui:** preserve reader auth, loading spacing and graph accessibility ([de3b06d](https://github.com/highnet/rallypoint/commit/de3b06da5c908d7739fdeb30acc45d649b9aab09))
+
 ## [0.15.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.14.1...rallypoint-v0.15.0) (2026-11-30)
 
 

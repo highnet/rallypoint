@@ -46,6 +46,7 @@ const full = [
   scene(9, ['end-card']),
 ];
 
+const scrollClips = { protocol: 6.5, rallypoint: 2, board: 2, games: 2, versions: 2 };
 const fps = 12;
 const stamp = (seconds) => {
   const ms = Math.round(seconds * 1000);
@@ -92,9 +93,14 @@ for (const [name, plan, lines] of [['short', short, shortLines], ['full', full, 
         stillWeight += weights[stillNumber++];
         duration = (Math.round(stillWeight * stillFrames / weightTotal) - before) / fps;
       }
-      clips.push(shot === 'fleet-replay'
-        ? { label: shot, src: 'shots/fleet-replay.mp4', from: 0, to: 12, speed: 12 / duration }
-        : { label: shot, still: `shots/${shot === 'arena-creation' ? 'wizard-1' : shot}.jpg`, duration });
+      const scrollLength = scrollClips[shot];
+      if (shot === 'fleet-replay') {
+        clips.push({ label: shot, src: 'shots/fleet-replay.mp4', from: 0, to: 12, speed: 12 / duration });
+      } else if (scrollLength) {
+        clips.push({ label: shot, src: `shots/scroll-${shot}.mp4`, from: 0, to: scrollLength, hold: duration - scrollLength });
+      } else {
+        clips.push({ label: shot, still: `shots/${shot === 'arena-creation' ? 'wizard-1' : shot}.jpg`, duration });
+      }
     }
     frames += sceneFrames;
   }

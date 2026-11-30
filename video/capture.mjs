@@ -14,6 +14,13 @@ await mkdir(shots, { recursive: true });
 const arena = 'https://swarm-arena-race.vercel.app';
 const swarm = 'https://rallypoint.tools/swarm';
 const wizard = `${swarm}/wizard`;
+const scrollTargets = {
+  protocol: 'Move it forward',
+  rallypoint: 'Waiting on a verdict',
+  board: 'Every record',
+  games: 'Recent games',
+  versions: 'Chess',
+};
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' });
 const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-US', colorScheme: 'dark' });
 
@@ -117,7 +124,8 @@ try {
   if (only) {
     const selected = only.slice(2);
     for (let index = routes.length - 1; index >= 0; index -= 1) {
-      if (routes[index][0] !== selected) routes.splice(index, 1);
+      const label = routes[index][0];
+      if (selected === 'scroll-routes' ? !scrollTargets[label] : label !== selected) routes.splice(index, 1);
     }
   }
   await Promise.all(Array.from({ length: Math.min(routes.length, 4) }, async () => {
@@ -151,7 +159,32 @@ try {
         await detail.getByRole('heading', { level: 1 }).first().waitFor();
         await detail.locator('main').first().evaluate((main) => { main.style.zoom = '0.80'; });
       }
-      await capture(id);
+      if (only !== '--scroll-routes') await capture(id);
+      if (scrollTargets[id]) {
+        const target = detail.getByRole('heading', { name: scrollTargets[id], exact: true }).first();
+        await target.waitFor();
+        const start = await detail.evaluate(() => window.scrollY);
+        const end = await target.evaluate((element) => window.scrollY + element.getBoundingClientRect().top - 165);
+        const frames = join(output, `scroll-${id}-frames`);
+        await mkdir(frames, { recursive: true });
+        for (let frame = 0; frame < 24; frame += 1) {
+          const t = Math.min(1, Math.max(0, (frame - 4) / 14));
+          const position = start + (end - start) * t * t * (3 - 2 * t);
+          await detail.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), position);
+          await redactVisibleAddresses(detail);
+          await detail.screenshot({
+            path: join(frames, `${String(frame).padStart(2, '0')}.jpg`),
+            type: 'jpeg', quality: 91, animations: 'disabled',
+          });
+        }
+        const lead = id === 'protocol' ? 4.5 : 0;
+        execFileSync('ffmpeg', [
+          '-hide_banner', '-loglevel', 'error', '-y', '-framerate', '12',
+          '-i', join(frames, '%02d.jpg'), '-vf', `tpad=start_mode=clone:start_duration=${lead}`,
+          '-c:v', 'libx264', '-threads', '2', '-pix_fmt', 'yuv420p', join(shots, `scroll-${id}.mp4`),
+        ]);
+        console.log(`scroll-${id}`);
+      }
       if (id === 'fleet') {
         const replayFrames = join(output, 'fleet-replay-frames');
         await mkdir(replayFrames, { recursive: true });

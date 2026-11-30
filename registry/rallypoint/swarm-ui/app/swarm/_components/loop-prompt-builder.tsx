@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { buildLoopPrompt, LOOP_MODES } from '../_lib/protocol';
 import { CopyBlock } from './states';
@@ -64,6 +64,7 @@ export function LoopPromptBuilder({
   branch: string;
   targets: ReadonlyArray<{ id: string; name: string }>;
 }) {
+  const idPrefix = useId();
   const [mode, setMode] = useState<keyof typeof LOOP_MODES>('conductor');
   const [settings, setSettings] = useState({
     pace: '',
@@ -85,11 +86,12 @@ export function LoopPromptBuilder({
   });
 
   return (
-    <div className="rp-loop-builder">
+    <div>
       <div className="rp-loop-controls">
-        <label>
-          Loop
+        <div>
+          <label htmlFor={`${idPrefix}-mode`}>Loop</label>
           <select
+            id={`${idPrefix}-mode`}
             value={mode}
             onChange={(event) => setMode(event.target.value as keyof typeof LOOP_MODES)}
           >
@@ -99,11 +101,12 @@ export function LoopPromptBuilder({
               </option>
             ))}
           </select>
-        </label>
+        </div>
         {controls.map(({ id, label, options }) => (
-          <label key={id}>
-            {label}
+          <div key={id}>
+            <label htmlFor={`${idPrefix}-${id}`}>{label}</label>
             <select
+              id={`${idPrefix}-${id}`}
               value={settings[id]}
               onChange={(event) => setSettings({ ...settings, [id]: event.target.value })}
             >
@@ -113,7 +116,7 @@ export function LoopPromptBuilder({
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         ))}
       </div>
       <p className="rp-soft">{LOOP_MODES[mode].description}</p>

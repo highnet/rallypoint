@@ -2689,7 +2689,7 @@
   margin-bottom: 12px;
 }
 
-.rp-loop-controls label {
+.rp-loop-controls > div {
   display: grid;
   gap: 4px;
 }

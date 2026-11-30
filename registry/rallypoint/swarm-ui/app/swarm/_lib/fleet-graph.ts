@@ -5,8 +5,8 @@
  *
  *   sectors     <- the configured targets (swarm.config.ts), with their
  *                  colours, plus any target id found in the data
- *   agents      <- one per agent name in `swarm_sessions`: its latest
- *                  session's role, target, issue, PR and progress note.
+ *   agents      <- one per session in `swarm_sessions`: its
+ *                  role, target, issue, PR and progress note.
  *                  `working` only while that session says so and was seen
  *                  in the last ten minutes (the `swarm_fleet` rule)
  *   workItems   <- GitHub issues and pull requests, staged by their
@@ -91,11 +91,6 @@ const clip = (text: string, max = 140) => {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
-
-/** The agent a session belongs to: its name, or the session itself when it has none. */
-export function agentIdOf(session: Pick<SessionRow, "agent" | "id">): string {
-  return session.agent?.trim() || session.id;
-}
 
 function lastSeenOf(session: SessionRow): string {
   return session.last_seen_at ?? session.ended_at ?? session.started_at;
@@ -251,24 +246,18 @@ export function toSwarmInput(source: FleetGraphSource): SwarmInput {
     null;
   const sectorOfWork = new Map(workItems.map((item) => [item.id, item.sector]));
 
-  /* ── Agents: one per name, from its latest session ── */
-  const latestByAgent = new Map<string, SessionRow>();
-  for (const session of source.sessions) {
-    const id = agentIdOf(session);
-    const current = latestByAgent.get(id);
-    if (!current || lastSeenOf(session).localeCompare(lastSeenOf(current)) > 0) latestByAgent.set(id, session);
-  }
+  /* ── Agents: a session keeps its identity even when names or assignments overlap ── */
   const latestNote = new Map<string, ProgressRow>();
   for (const note of source.progress) {
     const current = latestNote.get(note.session_id);
     if (!current || note.created_at.localeCompare(current.created_at) > 0) latestNote.set(note.session_id, note);
   }
-  const agents: SwarmAgent[] = [...latestByAgent.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, session]) => {
+  const agents: SwarmAgent[] = [...sessionById.values()]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((session) => {
       const note = latestNote.get(session.id);
       return {
-        id,
+        id: session.id,
         label: session.agent?.trim() || `session ${session.id.slice(0, 8)}`,
         role: session.role?.trim() || "agent",
         status: liveSession(session) ? "working" : session.status === "working" ? "idle" : "stopped",
@@ -287,7 +276,7 @@ export function toSwarmInput(source: FleetGraphSource): SwarmInput {
     if (!session) return { agent: null, sector: null, workItem: null };
     const workItem = workOf(session.issue, session.pr);
     return {
-      agent: agentIdOf(session),
+      agent: session.id,
       sector: known(session.target) ?? (workItem ? sectorOfWork.get(workItem) ?? null : null),
       workItem,
     };

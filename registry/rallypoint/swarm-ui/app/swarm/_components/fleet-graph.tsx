@@ -327,7 +327,7 @@ export function FleetGraph({ input, repoUrl, extraSectorIds, refreshSeconds = 60
           Where the effort goes
         </h2>
         <p className="rp-fg-totals rp-mono">
-          {graph.totals.live} live · {plural(graph.totals.branches, "branch", "branches")} ·{" "}
+          {plural(graph.totals.live, "live agent", "live agents")} · {plural(graph.totals.branches, "branch", "branches")} ·{" "}
           {plural(graph.totals.pullRequests, "PR")} · {plural(graph.flows.length, "event")}
         </p>
         <div className="rp-fg-actions">

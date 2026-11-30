@@ -117,7 +117,8 @@ async function renderFrame(t) {
       item.style.opacity = shown;
       item.style.transform = `translateX(${(1 - shown) * -34}px)`;
     }
-    return `slide:${clip.label}:${Math.min(panelTime, 1.4).toFixed(3)}:${entrance === 1 ? '' : imageUrl}`;
+    const settledAt = 0.28 + (panel.items.length - 1) * 0.24 + 0.45;
+    return `slide:${clip.label}:${Math.min(panelTime, settledAt).toFixed(3)}:${entrance === 1 ? '' : imageUrl}`;
   }
   slide.hidden = true;
 

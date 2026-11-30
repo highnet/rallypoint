@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.2](https://github.com/highnet/rallypoint/compare/rallypoint-v0.15.1...rallypoint-v0.15.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **swarm:** align the Fleet graph with page content ([f17242f](https://github.com/highnet/rallypoint/commit/f17242f51bf9240f35d1f1213406754cb641a33b))
+* **swarm:** align the Fleet graph with page content ([838f8a5](https://github.com/highnet/rallypoint/commit/838f8a5c2ab5d7ba1729a43884571db10bd1663a))
+
 ## [0.15.1](https://github.com/highnet/rallypoint/compare/rallypoint-v0.15.0...rallypoint-v0.15.1) (2026-11-30)
 
 

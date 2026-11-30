@@ -698,7 +698,7 @@ const exactQueue = ({ role, ref, target, labels }) => {
   }
   const pulls = ref.kind === "pr" ? [{ ...item, isDraft: Boolean(item.draft) }] : [];
   const issues = ref.kind === "issue" ? [item] : [];
-  if (target && ref.kind === "pr" && !item.labels?.some((label) => label.name === `target:${target}`)) {
+  if (ref.kind === "pr") {
     for (const issue of new Set(referencedIssues(item.body))) {
       const linked = ghJson("api", `${endpoint}/issues/${issue}`);
       if (linked && !linked.pull_request) issues.push(linked);

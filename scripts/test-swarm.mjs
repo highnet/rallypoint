@@ -188,6 +188,18 @@ await test("fixer, then reviewer, then worker by priority", () => {
   const worker = pickRole({ queues: computeQueues({ pulls: [], issues }) });
   assert.equal(worker.role, "worker");
   assert.equal(worker.next.number, 4, "p1 before p2; claimed issues are not claimable");
+  const held = computeQueues({
+    pulls: [
+      { number: 11, body: "Closes #1", labels: L("review:approved") },
+      { number: 12, labels: L("operator-hold", "status:changes-requested") },
+      { number: 13, body: "Refs #1", labels: [] },
+    ],
+    issues: [{ number: 1, labels: L("operator-hold") }, { number: 2, labels: [] }],
+    labels: { human: "operator-hold" },
+  });
+  for (const role of ["merger", "fixer", "reviewer"]) assert.equal(held[role].count, 0);
+  assert.equal(pickRole({ queues: held }).next.number, 2);
+
 });
 
 await test("improver is due after the retro threshold, unless one is open", () => {

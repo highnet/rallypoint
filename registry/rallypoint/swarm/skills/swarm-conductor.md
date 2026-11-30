@@ -125,7 +125,8 @@ from the live view and preserves its history.
    then the improver, then workers, then the planner, then the janitor.
    Focus shifts the balance:
    - `finish-first`: never dispatch a worker while any merger, fixer or
-     reviewer queue is non-empty.
+     reviewer queue has eligible work. Exclude held items before applying
+     this rule and advance past held queue entries in the same tick.
    - `experiments`: let workers take at least half the slots.
    - `port-concepts`: dispatch the planner with the goal "port the
      best-evidenced concept to the targets that have not tried it".

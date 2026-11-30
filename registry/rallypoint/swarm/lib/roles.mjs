@@ -98,7 +98,15 @@ export const computeQueues = ({
   const holds = HOLD_LABELS(labels);
   const issuesByNumber = new Map(issues.map((issue) => [issue.number, issue]));
 
-  const openPulls = pulls.filter((pr) => !pr.isDraft && inTarget(pr, target, issuesByNumber));
+  const human = labels.human ?? "needs:human";
+  const needsHuman = (item) => item?.state !== "closed" && names(item ?? {}).includes(human);
+  const openPulls = pulls.filter(
+    (pr) =>
+      !pr.isDraft &&
+      !needsHuman(pr) &&
+      !referencedIssues(pr.body).some((number) => needsHuman(issuesByNumber.get(number))) &&
+      inTarget(pr, target, issuesByNumber),
+  );
   const mergeable = openPulls.filter((pr) => names(pr).includes(approved));
   const fixable = openPulls.filter((pr) => names(pr).includes(changes));
   const reviewable = openPulls.filter((pr) => !names(pr).includes(approved) && !names(pr).includes(changes));

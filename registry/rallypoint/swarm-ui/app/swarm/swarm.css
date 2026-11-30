@@ -1368,9 +1368,13 @@
   border: 1px dashed var(--rp-rule);
   border-radius: var(--rp-radius-m);
   color: var(--rp-ink-soft);
-  margin: 8px 0 !important;
+  margin-block: 8px !important;
   max-width: none !important;
   padding: 18px 20px;
+}
+
+.rp-main > .rp-empty {
+  max-width: var(--rp-measure) !important;
 }
 
 .rp-code,

@@ -584,7 +584,7 @@ export const conductorPrompt = (state: WizardState) => {
     state.runtime === "claude-cloud"
       ? "Start each role with Claude Code remote-session tools."
       : `Start each role with npx rallypoint swarm dispatch --runtime ${state.runtime}.`,
-    `Concurrency: ${state.concurrency} sessions at a time.`,
+    `Spawn limit per agent: at most ${state.concurrency} direct child sessions and subagents combined at a time.`,
     `Targets: ${names.length ? names.join(", ") : "every target in .rallypoint/swarm.json"}.`,
     `Budget: ${state.budget === null ? "unbounded; keep going until I stop you" : `${state.budget} sessions, then stop and report`}.`,
     `Focus: ${state.focus}.`,

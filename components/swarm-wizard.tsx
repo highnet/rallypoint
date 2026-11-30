@@ -231,7 +231,7 @@ export function SwarmWizard() {
     { label: "UI", value: `${uiShapeName} · ${state.visibility}`, step: 4 },
     {
       label: "Conductor",
-      value: `${state.concurrency} at once · ${state.budget === null ? "unbounded" : `${state.budget} sessions`} · ${state.focus}`,
+      value: `${state.concurrency} children per agent · ${state.budget === null ? "unbounded" : `${state.budget} sessions`} · ${state.focus}`,
       step: 5,
     },
   ];
@@ -875,7 +875,7 @@ export function SwarmWizard() {
         <div className="wiz-grid wiz-grid-3">
           <div>
             <label className="wiz-label" htmlFor={`${base}-concurrency`}>
-              Sessions at once
+              Spawn limit per agent
             </label>
             <select
               className="wiz-input"

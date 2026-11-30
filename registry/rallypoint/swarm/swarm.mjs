@@ -1333,6 +1333,10 @@ const validateDispatch = async (runtime, repository, dispatcher) => {
   const ref = dispatchRef(role);
   const { config, problems } = loadSwarmConfig();
   if (problems.length) throw new UsageError(`fix .rallypoint/swarm.json first: ${problems.join("; ")}`);
+  const spawnLimit = flag("spawn-limit") ? Number(option("spawn-limit")) : config.conductor.concurrency;
+  if (!Number.isSafeInteger(spawnLimit) || spawnLimit < 1) {
+    throw new UsageError("--spawn-limit must be a positive integer");
+  }
   if (!config.roleOrder.includes(role)) throw new UsageError(`role ${role} is disabled in .rallypoint/swarm.json`);
   const target = option("target") ?? null;
   if ((flag("target") && !target) || (target && !allTargets(config).some((entry) => entry.id === target))) {
@@ -1381,6 +1385,7 @@ const validateDispatch = async (runtime, repository, dispatcher) => {
   const prompt = [
     dispatcher ? "" : `${claude ? "/" : "$"}swarm-agent`,
     "Run one role. Read the native swarm-agent skill and its shared Rallypoint instructions.",
+    `Spawn limit per agent: at most ${spawnLimit} direct child sessions and subagents combined at a time.`,
     dispatcher
       ? `Use the conductor's registered session and exact assignment as agent ${agent}. Use its RALLYPOINT_SWARM_SESSION_PATH and do not run prepare or next.`
       : `Use \`${cli} prepare --agent ${agent}\` and then \`${next}\`.`,
@@ -1449,7 +1454,7 @@ commands.dispatch = async () => {
     throw new UsageError("--dispatched-by is only supported for subagent dispatch");
   }
   if (!runtime) throw new UsageError("dispatch requires --runtime (defaults to codex-cloud when RALLYPOINT_CODEX_CLOUD_ENV is set)");
-  const structured = ["role", "issue", "pr", "target", "agent", "dry-run"].some(flag);
+  const structured = ["role", "issue", "pr", "target", "agent", "dry-run", "spawn-limit"].some(flag);
   if (structured && flag("prompt")) throw new UsageError("choose structured dispatch flags or --prompt");
   const root = git("rev-parse", "--show-toplevel");
   const plan = structured ? await validateDispatch(runtime, root, dispatcher) : null;

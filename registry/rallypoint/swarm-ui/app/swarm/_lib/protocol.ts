@@ -189,7 +189,7 @@ export function buildLoopPrompt({
     '',
     `Roles: dispatch ${mode === 'conductor' ? 'all eligible roles' : `only ${LOOP_MODES[mode].roles}`}.`,
     `Targets: ${targets.length ? targets.join(', ') : 'all configured targets'}.`,
-    `Concurrency: at most ${concurrency} dispatched sessions at once.`,
+    `Spawn limit per agent: at most ${concurrency} direct child sessions and subagents combined at a time.`,
     `Budget: ${budget ? `stop dispatching after ${budget} sessions total` : 'run until stopped'}.`,
     `Focus: ${focus} within the selected roles.`,
     pace

@@ -204,6 +204,9 @@ is shown as delivery: merged vs open issues, per target and per milestone.
 }
 ```
 
+`conductor.concurrency` is the maximum number of direct child sessions and
+subagents each agent can have in flight at once.
+
 ## Per-project frontend
 
 Rallypoint ships only a **scaffold**: every route, wired read-only to the

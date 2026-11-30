@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 
 import { IssuePr, Verdict } from "../_components/chips";
 import { SessionPrompts } from "../_components/learn";
+import { LoopPromptBuilder } from '../_components/loop-prompt-builder';
 import { RoleTag } from "../_components/role";
 import { Empty, Figures, Gate, PageHead, QueryErrors, Section, TimeAgo, SectionContents, RelatedLinks } from "../_components/states";
 import { cap, formatMinutes, formatNumber, formatPercent, word } from "../_lib/format";
-import { buildSkillPrompts, ROLE_ORDER, RULES } from "../_lib/protocol";
+import { buildSkillPrompts, CONDUCTOR_SKILL, ROLE_ORDER, RULES } from "../_lib/protocol";
 import { getProtocol, getSkills, getSwarmContext } from "../_lib/queries";
 import { swarmConfig } from "../swarm.config";
 
@@ -18,6 +19,7 @@ export default async function ProtocolPage() {
   const paths = folders.flatMap(({ entries }) => entries.map(({ path }) => path));
   const prompts = repo && branch ? buildSkillPrompts(repo, branch, paths, swarmConfig.targets, true)
     .filter(({ id }) => id !== "genesis" && id !== "steward") : [];
+  const showLoopBuilder = repo && branch && paths.includes(CONDUCTOR_SKILL);
   const m = data.metrics;
 
   return (
@@ -43,6 +45,16 @@ export default async function ProtocolPage() {
           unavailable="Session prompts require the installed skills and the repository’s default branch."
         />
       </div>
+
+      {showLoopBuilder && (
+        <Section
+          id="loop-prompt"
+          title="Leave it running"
+          lede="Configure a loop and paste its prompt into Claude Code. Stop the loop to halt dispatches. Running sessions can finish their jobs."
+        >
+          <LoopPromptBuilder repo={repo} branch={branch} targets={swarmConfig.targets.map(({ id, name }) => ({ id, name }))} />
+        </Section>
+      )}
 
       <Section title="Rules that do not bend">
         <ol className="rp-steps">

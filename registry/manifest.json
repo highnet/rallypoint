@@ -481,6 +481,10 @@
           "target": "app/swarm/_components/learn.tsx"
         },
         {
+          "source": "swarm-ui/app/swarm/_components/loop-prompt-builder.tsx",
+          "target": "app/swarm/_components/loop-prompt-builder.tsx"
+        },
+        {
           "source": "swarm-ui/app/swarm/_components/shell.tsx",
           "target": "app/swarm/_components/shell.tsx"
         },
@@ -829,6 +833,10 @@
         {
           "source": "swarm-ui/app/swarm/_components/learn.tsx",
           "target": "swarm-ui/app/swarm/_components/learn.tsx"
+        },
+        {
+          "source": "swarm-ui/app/swarm/_components/loop-prompt-builder.tsx",
+          "target": "swarm-ui/app/swarm/_components/loop-prompt-builder.tsx"
         },
         {
           "source": "swarm-ui/app/swarm/_components/shell.tsx",

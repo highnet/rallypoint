@@ -2680,3 +2680,44 @@
   outline-offset: -2px;
   scroll-margin-top: 24px;
 }
+
+/* Protocol loop prompt builder */
+.rp-loop-controls {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  margin-bottom: 12px;
+}
+
+.rp-loop-controls label {
+  display: grid;
+  gap: 4px;
+}
+
+.rp-loop-controls select {
+  background: var(--rp-paper);
+  border: 1px solid var(--rp-rule);
+  border-radius: var(--rp-radius-s);
+  color: var(--rp-ink);
+  font: inherit;
+  min-height: 44px;
+  padding: 0 10px;
+  width: 100%;
+}
+
+.rp-loop-targets {
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 12px 0;
+  min-inline-size: 0;
+  padding: 0;
+}
+
+.rp-loop-targets label {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  min-height: 44px;
+}

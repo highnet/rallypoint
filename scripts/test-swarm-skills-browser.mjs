@@ -247,6 +247,18 @@ try {
       await conductor.locator("xpath=..").getByRole("status").filter({ hasText: "Copied to the clipboard." }).waitFor({ state: "attached" });
       assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Repository: fixture\/project[\s\S]*swarm-conductor\.md/);
       await page.getByText("No protocol changes yet.", { exact: false }).waitFor();
+      const builder = page.getByRole("region", { name: "Leave it running" });
+      await builder.getByLabel("Loop", { exact: true }).selectOption("builder");
+      await builder.getByLabel("Pace").selectOption("10m");
+      await builder.getByLabel("Session budget").selectOption("12");
+      const loop = builder.getByRole("button", { name: "Copy the loop prompt" });
+      await loop.press("Enter");
+      await builder.getByRole("status").filter({ hasText: "Copied to the clipboard." }).waitFor({ state: "attached" });
+      const loopPrompt = await builder.locator("pre").textContent();
+      assert.match(loopPrompt, /^\/loop 10m[^\n]*\nRepository: fixture\/project\nDefault branch: trunk/);
+      assert.match(loopPrompt, /dispatch only worker and fixer/);
+      assert.match(loopPrompt, /stop dispatching after 12 sessions total/);
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), loopPrompt);
     } else {
       await page.getByRole("link", { name: "Reuse work", exact: true }).press("Enter");
       await page.waitForURL(`${origin}/swarm/concepts#concept-evidence-reuse-work`);

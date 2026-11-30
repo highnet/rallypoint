@@ -56,6 +56,27 @@ export const doctorRuntime = (runtime, { cwd, env = process.env, platform = proc
   return { ok: true, detail: `${spec.executable} CLI is on PATH and reports an active login.` };
 };
 
+// Cached login status can succeed when the live credential cannot refresh.
+export const probeCodexLocal = ({ cwd, env = process.env, platform = process.platform } = {}) => {
+  const doctor = doctorRuntime("codex-local", { cwd, env, platform });
+  if (!doctor.ok) return doctor;
+  const [command, ...prefix] = runtimeCommand("codex-local", { env, platform });
+  const probe = spawnSync(command, [
+    ...prefix, "exec", "--ephemeral", "--sandbox", "read-only", "-",
+  ], {
+    cwd, env, input: "Reply with the single word OK. Do not use tools.", encoding: "utf8",
+    timeout: 30_000, maxBuffer: 1024 * 1024, shell: false,
+  });
+  if (probe.status === 0) return { ok: true, detail: "Codex completed a live request." };
+  const rejected = /(?:HTTP 401|401 Unauthorized|token could not be refreshed|please (?:try )?sign(?:ing)? in again)/i.test(probe.stderr ?? "");
+  return {
+    ok: false,
+    detail: rejected
+      ? "Codex rejected the cached login on a live request. Refresh it with codex login --device-auth."
+      : "Codex could not complete a live request. Check runtime availability before dispatching.",
+  };
+};
+
 export const dispatchLocal = ({ runtime, cwd, prompt, maxWaitMs, stdout = "inherit", env = process.env, platform = process.platform }) =>
   new Promise((resolve, reject) => {
     const spec = runtimes[runtime];

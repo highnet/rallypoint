@@ -1562,6 +1562,9 @@ process.stdin.on("end", () => {
     assert.match(ref, /PASS/);
     assert.equal(db.swarm_results.at(-1).mode, "checks");
     assert.equal(db.swarm_results.at(-1).details.checks.length, 2);
+    const result = db.swarm_results.at(-1);
+    const { results } = JSON.parse(await rp(["swarm", "results", "--id", String(result.id), "--sha", result.commit_sha, "--json"]));
+    assert.deepEqual(results.map((row) => row.id), [result.id]);
     await rp(["swarm", "bury", "--idea", "inline all css", "--reason", "lint failed", "--lesson", "keep css modules"]);
     assert.equal(db.swarm_buried.at(-1).numbers.mode, "checks");
     await rp(["swarm", "ship", "--version", "v0.1", "--target", "web", "--pr", "21"]);
@@ -1585,15 +1588,20 @@ const perform = (prompt) => {
   if (!prompt.startsWith(expected + "\n")) process.exit(7);
   const agent = prompt.match(/prepare --agent ([a-z-]+)/)[1];
   const run = (...args) => JSON.parse(execFileSync(process.execPath, [".rallypoint/swarm/swarm.mjs", ...args, "--json"], { encoding: "utf8" }));
-  const { session } = run("prepare", "--agent", agent);
-  const job = run("next", "web", "--only", "worker", "--issue", "5");
-  if (job.ref !== 5) process.exit(8);
+  const { session, assignment } = run("prepare", "--agent", agent, "--role", "worker", "--target", "web", "--issue", "5");
+  if (assignment.issue !== 5) process.exit(8);
   run("log", "Verified the dispatched issue");
   run("assign", "--pr", "501");
   run("retro", "--well", "Recorded through the runtime");
   console.log(session.id);
 };
-if (args[0] === "--cloud") {
+if (args[0] === "--version" || args[0] === "login" || args.includes("--ephemeral")) {
+  if (args.includes("--ephemeral") && process.env.FAKE_STALE_CODEX_LOGIN) {
+    console.error("401 Unauthorized");
+    process.exit(1);
+  }
+  console.log("OK");
+} else if (args[0] === "--cloud") {
   perform(args[1]);
   console.log("https://claude.ai/code/session_test");
 } else if (args[0] === "cloud" && args[1] === "status") {
@@ -1633,9 +1641,15 @@ if (args[0] === "--cloud") {
       const before = writeCount();
       const plan = JSON.parse(await rp([...args, "--dry-run", "--json"], { extraEnv }));
       assert.equal(plan.item.number, 5);
-      assert.match(plan.prompt, /--only worker --issue 5/);
+      assert.match(plan.prompt, /--role worker --target "web" --issue 5/);
       assert.equal(writeCount(), before);
       assert.equal(sh("git", "for-each-ref"), refsBefore);
+      if (runtime === "codex-local") {
+        const error = await rp(args, { expect: 1, extraEnv: { ...extraEnv, FAKE_STALE_CODEX_LOGIN: "1" } });
+        assert.match(error, /codex login --device-auth/);
+        assert.equal(writeCount(), before);
+        assert.equal(sh("git", "for-each-ref"), refsBefore);
+      }
       const output = await rp(args, { extraEnv });
       const id = output.split(/\r?\n/)[0];
       const ret = JSON.parse(await rp(["swarm", "retros", "--session", id, "--limit", "1", "--json"]));
@@ -1736,6 +1750,14 @@ if (args[0] === "--cloud") {
       await rp(["swarm", "prepare", "--agent", "reviewer-7", ...bad], { expect: 2 });
     }
     assert.equal(db.swarm_sessions.length, before, "a refused assignment opens no session");
+
+    const blockedParent = resolve(fixture, "not-a-session-directory");
+    await writeFile(blockedParent, "");
+    const blocked = await rp(["swarm", "prepare", "--agent", "reviewer-7", "--role", "reviewer", "--pr", "21"], {
+      expect: 1, extraEnv: { RALLYPOINT_SWARM_SESSION_PATH: resolve(blockedParent, "session.json") },
+    });
+    assert.match(blocked, /RALLYPOINT_SWARM_SESSION_PATH/);
+    assert.equal(db.swarm_sessions.length, before, "an unwritable pointer must create no shared session");
 
     const opened = JSON.parse(await rp(["swarm", "prepare", "--agent", "reviewer-7", "--role", "reviewer", "--target", "api", "--pr", "21", "--json"]));
     const row = db.swarm_sessions.at(-1);

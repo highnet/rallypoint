@@ -195,7 +195,10 @@ Install the Codex CLI, run `codex login`, and run
 Use `swarm dispatch --runtime codex-local --prompt "<role prompt>"` to run
 one foreground `codex exec` process from the repository root. The launcher
 uses Codex's workspace-write sandbox and enables network access for GitHub
-and Swarm memory.
+and Swarm memory. Doctor and structured local dispatch make a live, ephemeral
+Codex request before acquiring a role lease. If Codex rejects a cached login,
+run `codex login --device-auth` on the conductor host and retry doctor. Unattended
+operation needs a valid credential supported by the installed Codex CLI.
 
 Both local runtimes inherit your environment, use an isolated session file, and
 stream output. The command reports the role process's exit code and returns `0`
@@ -286,6 +289,23 @@ lesson, so nobody retries it blindly.
    Rallypoint, and there is no Rallypoint server.
 8. `RALLYPOINT_SWARM_SECRET` lives only in agents' environments: never in a
    commit, an issue, a message, a log or a browser.
+
+## Referee setup and results
+
+Set `measure.setup` in `.rallypoint/swarm.json` to provision dependencies or
+test tooling in each checkout before checks. A setup failure produces no
+referee result. In CI, `referee --no-record --skip-setup` runs the checks when
+the workflow has already provisioned the tools.
+
+Use `swarm results --pr <N> --sha <full SHA>` to read the recorded results for a
+specific revision, or `swarm results --id <N>` to inspect a result including its
+check output. Recording a PR result requires its current committed head and no
+changes to tracked files. Private results require the same reader credentials
+as other private Swarm memory.
+
+Use `Blocked-By: #12, #34` in a plan item's body when the item depends on open
+issues. `swarm plan` applies the configured blocked label if any dependency is
+open or unknown. Use `needs:human` for acceptance checks that require an owner.
 
 ## Session heartbeats
 

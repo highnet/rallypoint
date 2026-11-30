@@ -460,14 +460,15 @@ const reviewScript = () =>
  * the report's own read-only contract.
  *
  * @param {number} pr
+ * @param {{ cwd?: string }} [options]
  * @returns {{ code: number | null, output: string }}
  */
-export const checkPullRequest = (pr) => {
+export const checkPullRequest = (pr, { cwd } = {}) => {
   try {
     const stdout = execFileSync(
       process.execPath,
       [reviewScript(), "check", "--pr", String(pr)],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
     return { code: 0, output: stdout.trim() };
   } catch (error) {

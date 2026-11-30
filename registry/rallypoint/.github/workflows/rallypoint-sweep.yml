@@ -12,17 +12,20 @@ on:
   schedule:
     - cron: "41 3 * * *"
   workflow_dispatch:
+  issues:
+    types: [closed]
 
 permissions:
   contents: write
   pull-requests: read
 
 concurrency:
-  group: rallypoint-sweep
+  group: rallypoint-sweep-${{ github.event.issue.number || 'scheduled' }}
   cancel-in-progress: false
 
 jobs:
   sweep:
+    if: github.event_name != 'issues'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -34,3 +37,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .rallypoint/scripts/sweep-released.mjs
+
+
+  close-issue:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Reconcile the closed issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          cleanup_status=0
+          node .rallypoint/scripts/cleanup.mjs --issue "$ISSUE_NUMBER" || cleanup_status=$?
+          if [ "$cleanup_status" -eq 2 ]; then exit 0; fi
+          if [ "$cleanup_status" -ne 0 ]; then exit "$cleanup_status"; fi
+          label_status=0
+          node .rallypoint/scripts/clear-status-labels.mjs --issue "$ISSUE_NUMBER" || label_status=$?
+          if [ "$label_status" -ne 2 ]; then exit "$label_status"; fi

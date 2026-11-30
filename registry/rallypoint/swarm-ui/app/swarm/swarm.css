@@ -2191,7 +2191,7 @@
   background: var(--rp-paper-sunk);
   border: 1px solid var(--rp-rule);
   border-radius: var(--rp-radius-m);
-  margin: 0 0 40px;
+  margin-block-end: 40px;
   overflow: hidden;
 }
 

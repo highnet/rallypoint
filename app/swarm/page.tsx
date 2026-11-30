@@ -13,6 +13,7 @@ import { SwarmDemoVideo } from "@/components/swarm-demo-video";
 import { SwarmAgentQuickstart } from "@/components/swarm-agent-quickstart";
 import { SwarmMark } from "@/components/swarm-mark";
 import { SwarmMechanism } from "@/components/swarm-mechanism";
+import { SwarmDemoPlayer } from "@/components/swarm-demo-player";
 import { SwarmScreens } from "@/components/swarm-screens";
 import demoVideo from "@/lib/swarm-demo-video.json";
 import {
@@ -245,6 +246,7 @@ export default function SwarmPage() {
                 swarm made them its own.
               </p>
             </div>
+            <SwarmDemoPlayer />
             <SwarmScreens />
           </div>
         </section>

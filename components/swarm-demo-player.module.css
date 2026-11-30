@@ -1,0 +1,107 @@
+.demo {
+  margin: 0 0 2.5rem;
+  scroll-margin-top: 6rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+  margin-bottom: .75rem;
+}
+
+.header h3 {
+  margin: 0;
+}
+
+.cuts {
+  display: flex;
+  max-width: 100%;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.cuts button {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .125rem .4rem;
+  padding: .55rem .75rem;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.cuts button + button {
+  border-inline-start: 1px solid var(--rule);
+}
+
+.cuts button[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.cuts span,
+.playLabel span {
+  font-variant-numeric: tabular-nums;
+}
+
+.screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #10141f;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.screen iframe,
+.play,
+.poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+}
+
+.play {
+  display: grid;
+  align-items: end;
+  justify-items: start;
+  padding: clamp(.65rem, 2vw, 1.5rem);
+  cursor: pointer;
+  background: #10141f;
+}
+
+.poster {
+  background-size: cover;
+  background-position: center;
+}
+
+.playLabel {
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .6rem .8rem;
+  border-radius: 4px;
+  background: #f4d155;
+  color: #151922;
+  font-size: .9rem;
+  font-weight: 750;
+}
+
+.play:hover .playLabel {
+  background: #ffe27a;
+}
+
+.external {
+  display: inline-block;
+  margin-top: .6rem;
+  font-size: .875rem;
+}

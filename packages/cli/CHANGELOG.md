@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.16.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.15.3...rallypoint-v0.16.0) (2026-11-30)
+
+
+### Features
+
+* add a Swarm Protocol loop prompt builder ([#129](https://github.com/highnet/rallypoint/issues/129)) ([56d1a50](https://github.com/highnet/rallypoint/commit/56d1a5056a182efc32088ae913fc7d9a81ffce2f))
+* support operator-selected Swarm role subagents ([#131](https://github.com/highnet/rallypoint/issues/131)) ([0a98cfe](https://github.com/highnet/rallypoint/commit/0a98cfeec334122747485400fe67f9a2cc285851))
+
+
+### Bug Fixes
+
+* **swarm:** apply concurrency per spawning agent ([#132](https://github.com/highnet/rallypoint/issues/132)) ([d1a9919](https://github.com/highnet/rallypoint/commit/d1a99198b4308497b9478840acf5c8d82f1ffad9))
+
 ## [0.15.3](https://github.com/highnet/rallypoint/compare/rallypoint-v0.15.2...rallypoint-v0.15.3) (2026-11-30)
 
 

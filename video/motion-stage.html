@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+@font-face{font-family:Archivo;src:url('./archivo.woff2') format('woff2');font-weight:400 800;font-display:swap}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#10141f;overflow:hidden}
+#screen,#slide{position:absolute;inset:0}
+#screen{transform-origin:0 0}
+#screen img{display:block;width:100%;height:100%}
+#pointer,#halo{position:absolute;top:0;left:0}
+#pointer{filter:drop-shadow(1px 3px 4px #000a)}
+#halo{width:46px;height:46px;border:3px solid #f5d15c;border-radius:50%}
+#slide{background:#10141f;color:#f7f8fa;padding:200px 150px 130px;font-family:Archivo,system-ui,sans-serif}
+#slide h1{font-size:95px;line-height:.98;font-weight:780;letter-spacing:-.035em;max-width:1200px;margin:0 0 115px;text-wrap:balance}
+#slide ol{display:flex;list-style:none;padding:0;margin:0;counter-reset:step}
+#slide li{counter-increment:step;flex:1;border-top:3px solid #f5d15c;padding:25px 32px 0 0;font-size:43px;font-weight:650;line-height:1.12;letter-spacing:-.02em}
+#slide li::before{content:"0" counter(step);display:block;font:25px/1 monospace;color:#f5d15c;margin-bottom:33px}
+
+#slide[data-layout=details],#slide[data-layout=terminal]{padding-top:155px}
+#slide[data-layout=details] h1,#slide[data-layout=terminal] h1{margin-bottom:62px}
+#slide[data-layout=details] ol,#slide[data-layout=terminal] ol{display:block;border-top:3px solid #f5d15c;padding-top:20px}
+#slide[data-layout=details] li,#slide[data-layout=terminal] li{border:0;font-size:37px;line-height:1.16;padding:12px 0}
+#slide[data-layout=features] li::before,#slide[data-layout=details] li::before,#slide[data-layout=terminal] li::before{display:none}
+#slide[data-layout=terminal] li[data-command=true]{font:34px/1.03 monospace;color:#f5d15c}
+#wizard-address{position:absolute;right:55px;top:290px;width:425px;padding:24px;background:#162033;border:1px solid #8cabc9;color:#f7f8fa;font:650 25px/1.45 Archivo,system-ui,sans-serif}
+#wizard-address strong{display:block;color:#f5d15c}
+</style>
+<div id="screen">
+  <div id="halo" hidden></div>
+  <svg id="pointer" aria-hidden="true" hidden width="34" height="46" viewBox="0 0 34 46">
+    <path d="M2 2 2 37 11 28 18 43 25 40 18 25 31 25Z" fill="#fff" stroke="#111726" stroke-width="2.6" stroke-linejoin="round"/>
+  </svg>
+</div>
+<aside id="wizard-address" hidden><strong>Open the wizard</strong>rallypoint.tools/swarm/wizard</aside>
+<section id="slide" hidden><h1></h1><ol></ol></section>
+<script type="module" src="./motion-stage.mjs"></script>

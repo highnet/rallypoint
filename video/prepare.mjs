@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 
 const out = resolve(process.argv[2]);
@@ -11,14 +11,14 @@ for (const line of script.split('\n').slice(script.split('\n').findIndex((line) 
   if (match) fullLines.push(match[1]);
 }
 const scene = (seconds, shots) => ({ seconds, shots });
-const introduction = scene(7, ['swarm-home']);
+const introduction = scene(9, ['swarm-home']);
 const short = [
   introduction,
   scene(7, ['result-card', 'chess-match']),
   scene(9, ['chess-climb', ...moves]),
   scene(14, ['wizard-1', 'wizard-3', 'wizard-genesis']),
   scene(12, ['arena-handoff', 'protocol']),
-  scene(12, ['fleet', 'fleet-swarm', 'session-detail']),
+  scene(12, ['fleet-replay', 'session-detail']),
   scene(6, ['end-card']),
 ];
 const full = [
@@ -31,7 +31,7 @@ const full = [
   scene(11, ['wizard-4']), scene(11, ['wizard-5']), scene(10, ['wizard-6']),
   scene(16, ['wizard-7', 'wizard-genesis', 'wizard-launch']),
   scene(17, ['arena-handoff', 'how', 'protocol']),
-  scene(15, ['fleet', 'fleet-swarm', 'fleet-replay']),
+  scene(15, ['fleet-replay']),
   scene(13, ['sessions', 'session-detail']),
   scene(14, ['rallypoint', 'board']),
   scene(10, ['messages', 'message-detail']),
@@ -60,12 +60,11 @@ for (const [name, plan, lines] of [['short', short, shortLines], ['full', full, 
     const motion = shots.filter((id) => id.startsWith('move-')).length;
     const stillFrames = sceneFrames - motion * 3;
     const weights = shots.filter((id) => !id.startsWith('move-')).map((id) => {
-      if (id === 'result-card') return 2;
+      if (id === 'result-card' || (name === 'short' && id === 'fleet-replay')) return 2;
       if (name === 'full') {
         return {
           'arena-handoff': 0.55, how: 0.55, protocol: 2.5,
           'wizard-7': 0.55, 'wizard-genesis': 1.15, 'wizard-launch': 1.15,
-          fleet: 1.4, 'fleet-swarm': 0.45, 'fleet-replay': 1,
           sessions: 0.55, 'session-detail': 1,
         }[id] ?? 1;
       }
@@ -90,7 +89,9 @@ for (const [name, plan, lines] of [['short', short, shortLines], ['full', full, 
         stillWeight += weights[stillNumber++];
         duration = (Math.round(stillWeight * stillFrames / weightTotal) - before) / fps;
       }
-      clips.push({ label: shot, still: `shots/${shot}.jpg`, duration });
+      clips.push(shot === 'fleet-replay'
+        ? { label: shot, src: 'shots/fleet-replay.mp4', from: 0, to: 12, speed: 12 / duration }
+        : { label: shot, still: `shots/${shot}.jpg`, duration });
     }
     frames += sceneFrames;
   }
@@ -101,10 +102,7 @@ for (const [name, plan, lines] of [['short', short, shortLines], ['full', full, 
     name, stage: `stage-${name}.html`, duration: 'footage', fps, width: 1920, height: 1080,
     footage: { out: `footage-${name}`, fit: 'contain', clips }, variants: [{ name: '' }],
   }, null, 2));
-  await writeFile(join(out, `stage-${name}.html`), `<!doctype html><html lang="en"><meta charset="utf-8"><style>body{margin:0;background:#111}img{width:100vw;height:100vh;object-fit:contain}</style><script type="module">
-import { time, loadFootage, markReady } from '/_seekreel/stage.js';
-const movie = await loadFootage('footage-${name}');
-document.body.append(await movie.image(time()));
-markReady();
-</script></html>`);
+  await copyFile(new URL('./motion-stage.html', import.meta.url), join(out, `stage-${name}.html`));
 }
+await copyFile(new URL('./motion-stage.mjs', import.meta.url), join(out, 'motion-stage.mjs'));
+await copyFile(new URL('./archivo.woff2', import.meta.url), join(out, 'archivo.woff2'));

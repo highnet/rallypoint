@@ -1,6 +1,6 @@
 # Swarm Arena film
 
-[Script and shot list](script.md). Capture uses the public Rallypoint Swarm homepage, wizard, and Arena. Both cuts open on the homepage with Joaquin’s introduction and then show the verified chess result. The walkthrough goes through all seven wizard steps, shows the generated launch instructions, and cuts to the existing Arena deployment. A new swarm is not launched during capture.
+[Script and shot list](script.md). Capture uses the public Rallypoint Swarm homepage, wizard, and Arena. Both cuts start with Joaquin’s board-game-engine example, then show the verified chess result and explain what Rallypoint Swarm includes. The Fleet segment uses a recording of the Arena’s built-in 24-hour replay. The walkthrough goes through all seven wizard steps, shows the generated launch instructions, and cuts to the existing Arena deployment. A new swarm is not launched during capture.
 
 ## Build the cuts
 
@@ -17,11 +17,12 @@ python3 video/music.py "$out/bossa.wav"
 node video/prepare.mjs "$out"
 for cut in short full; do
   node "$SEEKREEL_DIR/bin/seekreel.ts" footage -c "$out/$cut.seekreel.json"
+  SEEKREEL_DIR="$SEEKREEL_DIR" node video/render-motion.mjs "$out" "$cut"
   node video/encode.mjs "$out" "$cut" --draft
 done
 ```
 
-The capture walks the public UI and advances moves in a replay from the cited chess match. Seekreel places the screen frames on a timeline. The draft uses script-timed captions for review. The score card is also exported as a poster. Pass a General MIDI soundfont path as the second argument to the music script if TimGM6mb is installed elsewhere.
+The capture walks the public UI and advances moves in a replay from the cited chess match. Seekreel places the recordings on a timeline. Its browser stage adds animated slides, camera moves, and a simulated cursor. Use Seekreel’s `probe` command to inspect specific timestamps before rendering. The draft uses script-timed captions for review. The score card is also exported as a poster. Pass a General MIDI soundfont path as the second argument to the music script if TimGM6mb is installed elsewhere.
 
 ## Narrate and publish
 

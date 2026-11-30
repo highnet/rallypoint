@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -152,10 +153,28 @@ try {
       }
       await capture(id);
       if (id === 'fleet') {
+        const replayFrames = join(output, 'fleet-replay-frames');
+        await mkdir(replayFrames, { recursive: true });
         await detail.getByRole('button', { name: 'The swarm', exact: true }).click();
-        await capture('fleet-swarm');
         await detail.getByRole('button', { name: 'Replay last 24 h' }).click();
-        await capture('fleet-replay');
+        await detail.getByRole('slider', { name: 'Replay timeline' }).waitFor();
+        await detail.mouse.move(1865, 60);
+        await redactVisibleAddresses(detail);
+        const started = performance.now();
+        for (let frame = 0; frame < 144; frame += 1) {
+          const delay = started + frame * 1000 / 12 - performance.now();
+          if (delay > 0) await new Promise((done) => setTimeout(done, delay));
+          await detail.screenshot({
+            path: join(replayFrames, `${String(frame).padStart(3, '0')}.jpg`),
+            type: 'jpeg', quality: 88,
+          });
+        }
+        execFileSync('ffmpeg', [
+          '-hide_banner', '-loglevel', 'error', '-y', '-framerate', '12',
+          '-i', join(replayFrames, '%03d.jpg'), '-frames:v', '144',
+          '-c:v', 'libx264', '-threads', '2', '-pix_fmt', 'yuv420p', join(shots, 'fleet-replay.mp4'),
+        ]);
+        console.log('fleet-replay video');
       }
       if (id === 'sessions') {
         const log = detail.locator('details').filter({ hasText: 'The whole log' }).first();

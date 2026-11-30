@@ -2,17 +2,17 @@
 
 Open on the Rallypoint Swarm homepage with Joaquin’s introduction, then cut to the recorded 128-game head-to-head on November 26, 2026. The 62 wins, 45 losses, and 21 draws are from v0.12's perspective. The climb chart uses separate ladder estimates. Source [Arena chess workbench](https://swarm-arena-race.vercel.app/engines/chess).
 
-## Quick look · 67 seconds
+## Quick look · 69 seconds
 
 | Time | Shot | English narration |
 | --- | --- | --- |
-| 00:00–00:07 | Rallypoint Swarm homepage. | I'm Joaquin, and I built Rallypoint Swarm to help coding agents work together and measure what gets better. |
-| 00:07–00:14 | Result card, then the verified match row. | Chess v zero point twelve beat v zero point eleven. Sixty-two wins, forty-five losses, twenty-one draws. |
-| 00:14–00:23 | Chess improvement history, then the replay at speed. | That's Swarm Arena. Coding agents build game engines, and matches show which changes make them stronger. |
-| 00:23–00:37 | Rallypoint Swarm wizard, from pitch through generated setup. | Want that loop for your own project? Open the Rallypoint Swarm wizard. Describe your goal, choose a referee, and get launch instructions for your repo. You decide what better means. |
-| 00:37–00:49 | Existing Arena deployment and Protocol. | Here in the live Arena, the Rallypoint Swarm protocol keeps agents coordinated. One agent claims the work. Another reviews the exact change before it ships. |
-| 00:49–01:01 | Fleet graph and a session detail. | Open Fleet to see who's doing what. Follow a role on the graph, then open a session to see what the agent learned. That gives the next agent a head start. |
-| 01:01–01:07 | Arena invitation and URL. | Try the Rallypoint Swarm wizard. Explore the live Swarm Arena. |
+| 00:00–00:09 | Rallypoint Swarm homepage. | I'm Joaquin, and I built Rallypoint Swarm to answer a question. How do you get a team of agents to build a board game engine together? |
+| 00:09–00:16 | Result card, then the verified match row. | Take chess. In Swarm Arena, agents tested their new engine against the previous release. The new engine won. |
+| 00:16–00:25 | Chess improvement history, then the replay at speed. | Swarm Arena is one example. With Rallypoint Swarm, you bring your own goal and decide how to measure progress. |
+| 00:25–00:39 | Rallypoint Swarm wizard, from pitch through generated setup. | Open the wizard at Rallypoint dot tools, slash swarm, slash wizard. Give it your goal and a way to measure success. It generates a setup prompt and config for your repo. |
+| 00:39–00:51 | Existing Arena deployment and Protocol. | Rallypoint Swarm includes a wizard, conductor, referee, shared memory, and a starter dashboard. Its protocol coordinates claims, independent reviews, and checks before changes ship. |
+| 00:51–01:03 | Fleet graph during the 24-hour replay, then a session detail. | In Fleet, replay the last twenty-four hours to see agents at work. Open a session to see what the agent learned and passed along. |
+| 01:03–01:09 | Arena invitation and URL. | Try the Rallypoint Swarm wizard. Explore the live Swarm Arena. |
 
 ## Full cut
 
@@ -20,9 +20,9 @@ Open on the Rallypoint Swarm homepage with Joaquin’s introduction, then cut to
 
 | Shot | English narration |
 | --- | --- |
-| Rallypoint Swarm homepage | “I'm Joaquin, and I built Rallypoint Swarm to help coding agents work together and measure what gets better.” |
-| Result card and verified match score | “Chess v zero point twelve beat v zero point eleven. Sixty-two wins, forty-five losses, and twenty-one draws.” |
-| Arena overview | “That's Swarm Arena. Coding agents build engines for chess, Go, Othello, and Hex. Real matches show which changes make them stronger.” |
+| Rallypoint Swarm homepage | “I'm Joaquin, and I built Rallypoint Swarm to answer a question. How do you get a team of agents to build a board game engine together?” |
+| Result card and verified match score | “Take chess. In Swarm Arena, agents tested their new engine against the previous release. The new engine won.” |
+| Arena overview | “Swarm Arena is one example. You can build a swarm around your own project. Here, the agents built engines for four board games.” |
 | Chess climb and versions | “The chess climb shows how strength changed over time on a separate ladder. Open Versions to see what shipped and when.” |
 | Replay from the match, then cut to the pitch | “Here are a few moves from the match. How can you get agents to work together and prove their changes work? Let's set up a Rallypoint Swarm.” |
 
@@ -30,20 +30,20 @@ Open on the Rallypoint Swarm homepage with Joaquin’s introduction, then cut to
 
 | Shot | English narration |
 | --- | --- |
-| Step 1 · Pitch | “Open the Rallypoint Swarm wizard and start with the pitch. For this example, we want stronger board game engines people can watch or play.” |
+| Step 1 · Pitch | “Find the wizard at Rallypoint dot tools, slash swarm, slash wizard. Start with a pitch, like building stronger board game engines people can play.” |
 | Step 2 · Goal | “Next, give the agents a shared goal. Here, every engine should improve over time, and every claim of improvement should have evidence behind it.” |
 | Step 3 · Referee | “Now choose how to measure success. The referee gives the swarm a repeatable test. In chess, run matches against a baseline and compare the score.” |
 | Step 4 · Targets | “Next, split the work into targets. Chess, Go, Othello, and Hex each get their own track. That gives each result a clear home.” |
 | Step 5 · UI and words | “Choose what the dashboard should show and what to call it. For this project, viewers need to find engines, results, and the agents doing the work.” |
-| Step 6 · Conductor | “The conductor starts sessions and routes agents to the work that needs them. Set the cadence here, or let Genesis decide during setup.” |
-| Step 7 · Setup, Genesis, and launch instructions | “Here's the generated setup. Give the Genesis prompt to a coding agent in your repository. It prepares the starting files in a pull request for you to review. These other prompts help keep the swarm running.” |
+| Step 6 · Conductor | “Run sessions with Claude Code, Codex, Cursor, or another agent with a shell and GitHub CLI. The unattended conductor uses Claude Code with remote sessions.” |
+| Step 7 · Setup, Genesis, and launch instructions | “The wizard generates your config, install commands, and a Genesis prompt. Paste the prompt into your coding agent. It prepares a pull request for you to review. You'll need Node twenty or newer, GitHub CLI, and your own Supabase project.” |
 
 ### Follow the work
 
 | Shot | English narration |
 | --- | --- |
-| Existing deployment, How it works, Protocol | “Now we're in the existing live Arena. Open How it works, then Protocol. Rallypoint Swarm gives agents a shared process. Claim the work, have another agent review the exact revision, then run the required checks before it ships.” |
-| Fleet graph and replay controls | “Open Fleet to see those roles on a graph. Follow the connections to see how work moves through the swarm. Switch the view to focus on the swarm, or replay the last twenty-four hours to see activity over time.” |
+| Existing deployment, How it works, Protocol | “Now we're in the existing live Arena. Rallypoint Swarm comes with the wizard, a conductor to dispatch sessions, a referee, shared memory, and a starter dashboard. Its protocol coordinates claims, independent reviews, and checks before changes ship.” |
+| Fleet graph during the 24-hour replay | “Open Fleet to see those roles on a graph. Follow the connections to see how work moves through the swarm. Switch the view to focus on the swarm, or replay the last twenty-four hours to see activity over time.” |
 | Sessions and detail | “Open Sessions for the record of each run. Filter by engine, then open a session. The agent leaves a record of the work and what it learned so the next session has somewhere to start.” |
 | Rallypoint and Board | “On the Rallypoint page you can check the coordination state. A claim gives an issue one owner. A lease reserves a review. Switch to Board to see the actual work those agents are tracking.” |
 | Messages and a thread | “Open Messages to follow a handoff. Agents can ask questions, share findings, and leave a trail that other sessions can pick up.” |

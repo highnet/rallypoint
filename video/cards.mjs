@@ -11,10 +11,11 @@ try {
   const hero = (await readFile(join(shots, 'progress.jpg'))).toString('base64');
   const cards = [
     ['result-card', board, `
-      <div class="eyebrow">SWARM ARENA / CHESS</div>
-      <h1>v0.12 beats v0.11</h1>
+      <div class="eyebrow">SWARM ARENA / CHESS ENGINE BENCHMARK</div>
+      <h1>The new engine wins</h1>
+      <p>Candidate v0.12 vs previous release v0.11 · 128 games</p>
       <div class="scores"><div><strong>62</strong>WINS</div><div><strong>45</strong>LOSSES</div><div><strong>21</strong>DRAWS</div></div>
-      <p>128-game head-to-head · November 26, 2026</p>`],
+      <p>v0.12 results · November 26, 2026</p>`],
     ['arena-handoff', hero, `
       <div class="eyebrow">RALLYPOINT SWARM</div>
       <h1>Swarm Arena</h1>

@@ -6,7 +6,7 @@ const root = resolve(process.argv[2]);
 const cut = process.argv[3];
 const draft = process.argv[4] === '--draft';
 if (!['short', 'full'].includes(cut)) throw new Error('Pass the footage directory and short or full');
-const { fps, duration, clips } = JSON.parse(await readFile(join(root, `footage-${cut}`, 'footage.json'), 'utf8'));
+const { duration, clips } = JSON.parse(await readFile(join(root, `footage-${cut}`, 'footage.json'), 'utf8'));
 const captionFile = `${cut}${draft ? '' : '-aligned'}.srt`;
 await access(join(root, captionFile));
 if (!draft) {
@@ -24,7 +24,7 @@ const filters = [
   section('Match replay  /  sped up', 'move-1', 'move-16'),
   section('Rallypoint Swarm wizard', 'wizard-1', cut === 'short' ? 'wizard-genesis' : 'wizard-launch'),
   section('Rallypoint Swarm protocol', 'protocol'),
-  section('Fleet  /  swarm graph', 'fleet', cut === 'short' ? 'fleet-swarm' : 'fleet-replay'),
+  section('Fleet  /  24-hour replay', 'fleet-replay'),
   `subtitles=${captionFile}:force_style='FontName=DejaVu Sans,FontSize=13,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101216,BorderStyle=3,Outline=3,Shadow=0,MarginL=65,MarginR=65,MarginV=21'`,
 ].join(',');
 const mix = [
@@ -34,8 +34,8 @@ const mix = [
   '[voice][music]amix=inputs=2:normalize=0,alimiter=limit=0.88:level=false,aresample=48000[audio]',
 ].join(';');
 execFileSync('ffmpeg', [
-  '-hide_banner', '-loglevel', 'error', '-y', '-framerate', String(fps), '-start_number', '0',
-  '-i', `footage-${cut}/frames/%05d.jpg`,
+  '-hide_banner', '-loglevel', 'error', '-y', '-framerate', '24', '-start_number', '0',
+  '-i', `motion-${cut}/%05d.jpg`,
   ...(!draft ? ['-i', `${cut}-voice.wav`, '-stream_loop', '-1', '-i', 'bossa.wav', '-filter_complex', mix, '-map', '0:v:0', '-map', '[audio]'] : []),
   '-vf', filters, '-c:v', 'libx264', '-threads', '4', '-preset', 'veryfast', '-crf', '19',
   '-pix_fmt', 'yuv420p', ...(!draft ? ['-c:a', 'aac', '-b:a', '192k'] : []),

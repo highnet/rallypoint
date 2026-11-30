@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { CopyBlock, Empty, Gate, GithubProblem, PageHead, Section } from "../_components/states";
+import { buildSkillPrompts } from "../_lib/protocol";
+import { swarmConfig } from "../swarm.config";
 import { getSkills, getSwarmContext } from "../_lib/queries";
 
 export const metadata: Metadata = { title: "Skills" };
@@ -24,7 +26,9 @@ export default async function SkillsPage({
   const selected = typeof params.file === "string" ? params.file : undefined;
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
-  const { repo, folders, file } = await getSkills(selected);
+  const { repo, folders, file, branch } = await getSkills(selected);
+  const installedPaths = folders.flatMap(({ entries }) => entries.map(({ path }) => path));
+  const prompts = repo && branch ? buildSkillPrompts(repo, branch, installedPaths, swarmConfig.targets) : [];
   // One banner for the whole page: the three folders fail for the same reason.
   const firstError = folders.find((folder) => folder.error)?.error ?? null;
 
@@ -41,6 +45,27 @@ export default async function SkillsPage({
       ) : null}
       {!repo ? null : (
         <>
+          <Section title="Start a session" lede="Choose a role and paste its prompt into a fresh agent session.">
+            {prompts.length === 0 ? (
+              <Empty>{branch ? "No operational skills were found." : "The repository’s default branch is unavailable."}</Empty>
+            ) : (
+              <ul className="rp-prompts">
+                {prompts.map((prompt) => (
+                  <li key={prompt.id}>
+                    <h3>{prompt.title}</h3>
+                    <p className="rp-soft">{prompt.when}</p>
+                    <CopyBlock
+                      id={`rp-skill-prompt-${prompt.id}`}
+                      label={`Copy prompt: ${prompt.title}`}
+                      buttonText="Copy prompt"
+                      tabIndex={0}
+                      text={prompt.text}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
           {folders.map((folder) => (
             <Section key={folder.path} lede={<code>{folder.path}/</code>} title={folder.label}>
               {folder.error ? (
@@ -75,7 +100,8 @@ export default async function SkillsPage({
                 <CopyBlock
                   className="rp-file"
                   id={`${fileAnchor(file.path)}-text`}
-                  label={`Copy the contents of ${file.path}`}
+                  label={`Copy source: ${file.path}`}
+                  buttonText="Copy source"
                   tabIndex={0}
                   text={file.text}
                 />

@@ -94,3 +94,60 @@ export const START_PROMPTS: { title: string; when: string; prompt: string }[] = 
       "Run the swarm strategist: read `npx rallypoint swarm brief`, the playbooks and the concepts, then open the next issues with `npx rallypoint swarm plan plan.json`. Prefer porting a concept that already gained on one target to targets that have not tried it.",
   },
 ];
+
+const swarmCommand = "node .rallypoint/swarm/swarm.mjs";
+const logAndRetro = `Use \`${swarmCommand} log\` to record progress during the session. Before ending, record what helped, what slowed you down and one suggestion with \`${swarmCommand} retro\`, following the installed skill's command syntax.`;
+const agentJob = (target?: string) =>
+  `Follow the skill to check readiness and prepare a session, then run \`${swarmCommand} next${target ? ` ${target}` : ""}\` once. Read the files it names and perform only the assigned role. Stop if no role is available.\n${logAndRetro}`;
+
+export function buildSkillPrompts(
+  repo: string,
+  branch: string,
+  installedPaths: readonly string[],
+  targets: ReadonlyArray<{ id: string; name: string }>,
+) {
+  const jobs = [
+    { id: "agent", title: "Run one swarm agent", when: "Take the next available job in the swarm.", job: agentJob() },
+    ...targets.map(({ id, name }) => ({
+      id: "agent",
+      target: id,
+      title: `Run one swarm agent on ${name} (${id})`,
+      when: "Take one job from this target’s queue.",
+      job: `Target: ${id}\n${agentJob(id)}`,
+    })),
+    {
+      id: "conductor",
+      title: "Run the swarm conductor",
+      when: "Survey queues and dispatch independent role sessions.",
+      job: `Start with \`${swarmCommand} status\`. Stay in the conductor role. Check readiness, leases, budget and runtime before dispatching as the skill directs. Keep progress and a closing retro in the conversation. Each dispatched role must log its progress and record its own swarm retro.`,
+    },
+    {
+      id: "strategist",
+      title: "Plan the next issues",
+      when: "Turn the goal and evidence into a small set of issues.",
+      job: `Read the installed agent skill at \`.rallypoint/swarm/skills/swarm-agent.md\` and follow it to prepare a session. Run \`${swarmCommand} next --only planner\` once. Stop if no role is available. If assigned planner, read the files named and start with \`${swarmCommand} brief\`, and preview the plan with \`${swarmCommand} plan plan.json --dry-run\` before filing. ${logAndRetro}`,
+    },
+    {
+      id: "steward",
+      title: "Improve the swarm protocol",
+      when: "Use accumulated retros to propose one protocol improvement.",
+      job: `Read the installed agent skill at \`.rallypoint/swarm/skills/swarm-agent.md\` and follow it to prepare a session. Run \`${swarmCommand} next --only improver\` once. Stop if no role is available. If assigned improver, read the files named and start with \`${swarmCommand} metrics\` and read the retros before choosing a change. ${logAndRetro}`,
+    },
+    {
+      id: "genesis",
+      title: "Run swarm genesis",
+      when: "Bootstrap a swarm with the operator and prepare one pull request.",
+      job: `Stay in the genesis role and run it only if the swarm still needs bootstrap. Interview the operator as the skill directs and validate with \`${swarmCommand} doctor\` and \`${swarmCommand} plan plan.json --dry-run\`. Keep progress notes and include a closing retro in the handoff before ending. Leave swarm initialization and queue seeding to the operator after independent merge.`,
+    },
+  ];
+  return jobs.flatMap(({ id, ...job }) => {
+    const path = `.rallypoint/swarm/skills/swarm-${id}.md`;
+    if (!installedPaths.includes(path)) return [];
+    return [{
+      id: "target" in job ? `agent-${job.target}` : id,
+      title: job.title,
+      when: job.when,
+      text: `Repository: ${repo}\nDefault branch: ${branch}\n\nStart a fresh session in a checkout of this repository on the default branch. Read and follow \`${path}\` in full.\n\n${job.job}`,
+    }];
+  });
+}

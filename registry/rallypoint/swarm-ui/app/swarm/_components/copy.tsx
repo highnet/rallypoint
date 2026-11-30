@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 type CopyState = "idle" | "copied" | "selected" | "failed";
 
@@ -15,6 +15,7 @@ function copyWithTextarea(text: string): boolean {
   area.style.opacity = "0";
   area.style.pointerEvents = "none";
   document.body.append(area);
+  const focused = document.activeElement;
   area.select();
   let ok = false;
   try {
@@ -23,12 +24,15 @@ function copyWithTextarea(text: string): boolean {
     ok = false;
   }
   area.remove();
+  if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
   return ok;
 }
 
 /** Selects the shown text, so the reader can copy it with their own shortcut. */
-function selectTarget(targetId: string | undefined): boolean {
-  const target = targetId ? document.getElementById(targetId) : null;
+function selectTarget(button: HTMLButtonElement, targetId: string | undefined): boolean {
+  // With Cache Components, an earlier visit can leave a hidden copy mounted.
+  const localBlock = button.closest(".rp-copy-block")?.querySelector("pre");
+  const target = localBlock?.id === targetId ? localBlock : targetId ? document.getElementById(targetId) : null;
   const selection = window.getSelection();
   if (!target || !selection) return false;
   const range = document.createRange();
@@ -45,7 +49,7 @@ function selectTarget(targetId: string | undefined): boolean {
  * element showing the text: when no clipboard is available, it is selected
  * instead so the reader can copy it by hand.
  */
-export function CopyButton({ text, label, targetId }: { text: string; label: string; targetId?: string }) {
+export function CopyButton({ text, label, targetId, buttonText = "Copy" }: { text: string; label: string; targetId?: string; buttonText?: string }) {
   const [state, setState] = useState<CopyState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -62,7 +66,8 @@ export function CopyButton({ text, label, targetId }: { text: string; label: str
     timer.current = setTimeout(() => setState("idle"), RESET_MS);
   };
 
-  const copy = async () => {
+  const copy = async (event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
     try {
       if (navigator.clipboard?.writeText && window.isSecureContext) {
         await navigator.clipboard.writeText(text);
@@ -73,11 +78,12 @@ export function CopyButton({ text, label, targetId }: { text: string; label: str
       // Permission denied or no focus: fall through to the older paths.
     }
     if (copyWithTextarea(text)) show("copied");
-    else if (selectTarget(targetId)) show("selected");
+    else if (selectTarget(button, targetId)) show("selected");
     else show("failed");
   };
 
-  const visible = state === "copied" ? "Copied" : state === "selected" ? "Selected" : state === "failed" ? "Copy failed" : "Copy";
+  const visible = state === "copied" ? "Copied" : state === "selected" ? "Selected" : state === "failed" ? "Copy failed" : buttonText;
+  const accessibleLabel = state === "idle" ? label : `${label} (${visible})`;
   const announcement =
     state === "copied"
       ? "Copied to the clipboard."
@@ -89,7 +95,7 @@ export function CopyButton({ text, label, targetId }: { text: string; label: str
 
   return (
     <span className="rp-copy">
-      <button aria-label={label} className="rp-copy-button" data-state={state} onClick={copy} type="button">
+      <button aria-label={accessibleLabel} className="rp-copy-button" data-state={state} onClick={copy} type="button">
         <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" viewBox="0 0 24 24" width="16">
           {state === "copied" ? (
             <path d="m5 12 5 5 9-10" />

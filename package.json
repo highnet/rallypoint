@@ -16,7 +16,8 @@
     "cli:test": "npm run registry:build && node scripts/test-cli.mjs && node scripts/test-loop-transport.mjs && node scripts/test-transport.mjs",
     "prepare": "husky",
     "swarm:test": "npm run registry:build && node scripts/test-swarm.mjs",
-    "upload-swarm-video": "node scripts/upload-swarm-video.mjs"
+    "upload-swarm-video": "node scripts/upload-swarm-video.mjs",
+    "swarm:test:browser": "node scripts/test-swarm-skills-browser.mjs"
   },
   "dependencies": {
     "@mux/mux-player-react": "^3.14.1",
@@ -37,9 +38,11 @@
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "axe-core": "^4.14.1",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
     "husky": "^9.1.7",
+    "playwright": "^1.65.1",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3"
   },

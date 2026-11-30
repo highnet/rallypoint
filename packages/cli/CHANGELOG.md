@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.15.3](https://github.com/highnet/rallypoint/compare/rallypoint-v0.15.2...rallypoint-v0.15.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* **swarm:** align empty states with route content ([84cb7f1](https://github.com/highnet/rallypoint/commit/84cb7f1b6652d302f8489ede52b5a51e3e35ee8c))
+* **swarm:** center content across Swarm routes ([2a8c8bb](https://github.com/highnet/rallypoint/commit/2a8c8bbc47a3d78d13096bfc8f945ee1b77abdd8))
+* **swarm:** center content across Swarm routes ([633d90e](https://github.com/highnet/rallypoint/commit/633d90eff461508636816050bdae898d21fed802))
+* **swarm:** preserve vertical spacing while centering routes ([df26386](https://github.com/highnet/rallypoint/commit/df26386ac8ef1a5dad8881f54515c4dff39b2edc))
+
 ## [0.15.2](https://github.com/highnet/rallypoint/compare/rallypoint-v0.15.1...rallypoint-v0.15.2) (2026-11-30)
 
 

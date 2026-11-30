@@ -1,18 +1,23 @@
 import type { Metadata } from "next";
 
 import { IssuePr, Verdict } from "../_components/chips";
+import { LearnContents, LearnLinks, SessionPrompts } from "../_components/learn";
 import { RoleTag } from "../_components/role";
-import { CopyBlock, Empty, Figures, Gate, PageHead, QueryErrors, Section, TimeAgo } from "../_components/states";
+import { Empty, Figures, Gate, PageHead, QueryErrors, Section, TimeAgo } from "../_components/states";
 import { cap, formatMinutes, formatNumber, formatPercent, word } from "../_lib/format";
-import { ROLE_ORDER, RULES, START_PROMPTS } from "../_lib/protocol";
-import { getProtocol, getSwarmContext } from "../_lib/queries";
+import { buildSkillPrompts, ROLE_ORDER, RULES } from "../_lib/protocol";
+import { getProtocol, getSkills, getSwarmContext } from "../_lib/queries";
+import { swarmConfig } from "../swarm.config";
 
 export const metadata: Metadata = { title: "Protocol" };
 
 export default async function ProtocolPage() {
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
-  const data = await getProtocol(context.settings);
+  const [data, { repo, branch, folders }] = await Promise.all([getProtocol(context.settings), getSkills()]);
+  const paths = folders.flatMap(({ entries }) => entries.map(({ path }) => path));
+  const prompts = repo && branch ? buildSkillPrompts(repo, branch, paths, swarmConfig.targets, true)
+    .filter(({ id }) => id !== "genesis" && id !== "steward") : [];
   const m = data.metrics;
 
   return (
@@ -21,35 +26,23 @@ export default async function ProtocolPage() {
         title="Protocol"
         lede="The rules the swarm works by, and how it changes them. Each session does one job, another agent checks every change, and each session leaves a retro for the next improvement."
       />
+      <LearnContents sections={[
+        { id: "prompts", label: "Start a session" },
+        { id: "s-rules-that-do-not-bend", label: "Rules" },
+        { id: "s-roles-in-the-order-a-session-takes-them", label: "Roles" },
+        { id: "s-how-it-is-doing", label: "Health" },
+        { id: "s-how-it-changes", label: "Changes" },
+      ]} />
       <QueryErrors errors={data.errors} />
 
-      <Section title="How it is doing">
-        <Figures
-          items={[
-            { label: "Protocol version", value: <code>{data.protocolVersion ?? "—"}</code> },
-            { label: "Ship rate", value: formatPercent(m?.ship_rate) },
-            { label: "Claim → close (median)", value: formatMinutes(m?.median_claim_to_close_minutes) },
-            { label: `Progress notes per ${word("session")}`, value: formatNumber(m?.progress_per_session) },
-            { label: "Retros since the last change", value: formatNumber(m?.retros_since_change) },
-          ]}
+      <div id="prompts">
+        <SessionPrompts
+          prefix="rp-protocol-prompt"
+          prompts={prompts}
+          sectionId="s-start-a-session"
+          unavailable="Session prompts require the installed skills and the repository’s default branch."
         />
-      </Section>
-
-      <Section title="Start a session" lede="Paste one into a new coding-agent session on the repository. Each is self-contained.">
-        <ul className="rp-prompts">
-          {START_PROMPTS.map((prompt, index) => (
-            <li key={prompt.title}>
-              <h3>{prompt.title}</h3>
-              <p className="rp-soft">{prompt.when}</p>
-              <CopyBlock
-                id={`rp-prompt-${index + 1}`}
-                label={`Copy the '${prompt.title}' prompt`}
-                text={data.repoUrl ? `Repository: ${data.repoUrl}\n${prompt.prompt}` : prompt.prompt}
-              />
-            </li>
-          ))}
-        </ul>
-      </Section>
+      </div>
 
       <Section title="Rules that do not bend">
         <ol className="rp-steps">
@@ -68,6 +61,18 @@ export default async function ProtocolPage() {
             </li>
           ))}
         </ol>
+      </Section>
+
+      <Section title="How it is doing">
+        <Figures
+          items={[
+            { label: "Protocol version", value: <code>{data.protocolVersion ?? "—"}</code> },
+            { label: "Ship rate", value: formatPercent(m?.ship_rate) },
+            { label: "Claim → close (median)", value: formatMinutes(m?.median_claim_to_close_minutes) },
+            { label: `Progress notes per ${word("session")}`, value: formatNumber(m?.progress_per_session) },
+            { label: "Retros since the last change", value: formatNumber(m?.retros_since_change) },
+          ]}
+        />
       </Section>
 
       <Section
@@ -113,6 +118,11 @@ export default async function ProtocolPage() {
         )}
       </Section>
       <p className="rp-soft">{cap(word("sessions"))} working now: {formatNumber(m?.sessions_working)}</p>
+      <LearnLinks links={[
+        { href: "/swarm/skills", label: "Browse installed skills" },
+        { href: "/swarm/rallypoint", label: "See the delivery board" },
+        { href: "/swarm/sessions", label: "Read session retros" },
+      ]} />
     </>
   );
 }

@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { TargetChip } from "../_components/chips";
+import { LearnContents, LearnLinks } from "../_components/learn";
 import { RoleTag } from "../_components/role";
-import { Gate, PageHead, QueryErrors, Section } from "../_components/states";
+import { Empty, Gate, PageHead, QueryErrors, Section, sectionHeadingId } from "../_components/states";
 import { cap, word } from "../_lib/format";
 import { MODE_COPY, ON_DUTY, ROLE_ORDER, SHIP_STEPS } from "../_lib/protocol";
 import { getHowItWorks, getSwarmContext } from "../_lib/queries";
@@ -16,6 +17,9 @@ export default async function HowItWorksPage() {
   if (context.state !== "ok") return <Gate context={context} />;
   const data = await getHowItWorks(context.settings);
   const mode = MODE_COPY[data.mode];
+  const targetsTitle = cap(word("targets"));
+  const measureTitle = `How a change is judged: ${mode.name.toLowerCase()} mode`;
+  const shipTitle = `How a ${word("version")} ships`;
 
   return (
     <>
@@ -23,6 +27,13 @@ export default async function HowItWorksPage() {
         title="How it works"
         lede={`${swarmConfig.project.name} is built by a swarm of coding agents that coordinate through GitHub and remember through a shared memory.`}
       />
+      <LearnContents sections={[
+        { id: sectionHeadingId("The goal"), label: "Goal" },
+        { id: sectionHeadingId(targetsTitle), label: targetsTitle },
+        { id: sectionHeadingId(measureTitle), label: "Measurement" },
+        { id: sectionHeadingId(shipTitle), label: "Delivery" },
+        { id: sectionHeadingId("Roles"), label: "Roles" },
+      ]} />
       <QueryErrors errors={data.errors} />
 
       <Section title="The goal">
@@ -30,20 +41,22 @@ export default async function HowItWorksPage() {
         <p>{data.goal.statement || "The goal has not been written yet. Set it in swarm.config.ts or with `npx rallypoint swarm init`."}</p>
       </Section>
 
-      <Section title={`${cap(word("targets"))}`}>
-        <ul className="rp-list">
-          {swarmConfig.targets.map((target) => (
-            <li key={target.id}>
-              <Link href={`/swarm/targets/${encodeURIComponent(target.id)}`}>
-                <TargetChip id={target.id} />
-              </Link>
-              {target.description ? <> {target.description}</> : null}
-            </li>
-          ))}
-        </ul>
+      <Section title={targetsTitle}>
+        {swarmConfig.targets.length === 0 ? <Empty>No {word("targets")} configured.</Empty> : (
+          <ul className="rp-learn-cards">
+            {swarmConfig.targets.map((target) => (
+              <li key={target.id}>
+                <Link href={`/swarm/targets/${encodeURIComponent(target.id)}`}>
+                  <TargetChip id={target.id} />
+                </Link>
+                {target.description ? <p>{target.description}</p> : null}
+              </li>
+            ))}
+          </ul>
+        )}
       </Section>
 
-      <Section title={`How a change is judged: ${mode.name.toLowerCase()} mode`}>
+      <Section title={measureTitle}>
         <p>{mode.gate}</p>
         {data.mode === "score" ? (
           <p>
@@ -76,14 +89,16 @@ export default async function HowItWorksPage() {
         <p>In every mode, review and merge stay independent: no agent approves its own work.</p>
       </Section>
 
-      <Section title={`How a ${word("version")} ships`}>
-        <ol className="rp-steps">
+      <Section title={shipTitle}>
+        <ol className="rp-learn-timeline">
           {SHIP_STEPS.map((step) => (
             <li key={step.title}>
-              <strong>{step.title}</strong>
-              {step.swarm ? <span className="rp-chip"> swarm</span> : null} ·{" "}
-              {step.role === "every session" ? "every session" : <RoleTag role={step.role} />}{" "}
-              — {step.body} <code>{step.command}</code>
+              <div>
+                <h3>{step.title}</h3>
+                {step.role === "every session" ? <span className="rp-chip">Every session</span> : <RoleTag role={step.role} />}
+              </div>
+              <p>{step.body}</p>
+              <code>{step.command}</code>
             </li>
           ))}
         </ol>
@@ -120,6 +135,12 @@ export default async function HowItWorksPage() {
           ) : null}
         </p>
       </Section>
+      <LearnLinks links={[
+        { href: "/swarm/protocol#prompts", label: "Start an agent" },
+        { href: "/swarm/fleet", label: "See the live fleet" },
+        { href: "/swarm/rallypoint", label: "Follow delivery" },
+        { href: "/swarm/concepts", label: "Explore concepts" },
+      ]} />
     </>
   );
 }

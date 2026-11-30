@@ -27,6 +27,8 @@ export function PageHead({ title, lede, children }: { title: string; lede?: Reac
   );
 }
 
+export const sectionHeadingId = (title: string) => `s-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
 export function Section({
   title,
   lede,
@@ -38,7 +40,7 @@ export function Section({
   id?: string;
   children: ReactNode;
 }) {
-  const headingId = id ?? `s-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  const headingId = id ?? sectionHeadingId(title);
   return (
     <section aria-labelledby={headingId} className="rp-section">
       <h2 id={headingId}>{title}</h2>

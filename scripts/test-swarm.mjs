@@ -375,13 +375,14 @@ await test("swarm-ui: every prompt, command and file block has a copy button", a
       assert.equal(pres, 0, `${file} renders a <pre> without a copy button; use CopyBlock`);
     }
   }
-  for (const page of ["protocol/page.tsx", "skills/page.tsx"]) {
+  for (const page of ["_components/learn.tsx", "skills/page.tsx"]) {
     const source = await readFile(resolve(swarmDir, page), "utf8");
     assert.match(source, /<CopyBlock/, `${page} uses CopyBlock`);
     assert.doesNotMatch(source, /"use client"/, `${page} stays server-rendered`);
   }
   const protocol = await readFile(resolve(swarmDir, "protocol/page.tsx"), "utf8");
-  assert.match(protocol, /text=\{data\.repoUrl \? `Repository: \$\{data\.repoUrl\}\\n\$\{prompt\.prompt\}` : prompt\.prompt\}/, "copies the prompt with its Repository: line");
+  assert.match(protocol, /<SessionPrompts/);
+  assert.match(protocol, /buildSkillPrompts\(repo, branch, paths/);
 });
 
 await test("swarm-ui: operational prompts use installed skills and project configuration", async () => {

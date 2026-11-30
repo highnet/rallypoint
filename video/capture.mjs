@@ -14,6 +14,16 @@ const wizard = 'https://rallypoint.tools/swarm/wizard';
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' });
 const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-US', colorScheme: 'dark' });
 
+const redactVisibleAddresses = (page) => page.evaluate(() => {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.parentElement?.closest('script,style')) continue;
+    const masked = node.textContent.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email hidden]');
+    if (masked !== node.textContent) node.textContent = masked;
+  }
+});
+
 try {
   const page = await context.newPage();
   const visit = async (url) => {
@@ -23,6 +33,7 @@ try {
     await page.locator('main').first().waitFor();
   };
   const shot = async (id) => {
+    await redactVisibleAddresses(page);
     await page.screenshot({ path: join(shots, `${id}.jpg`), type: 'jpeg', quality: 92, animations: 'disabled' });
     console.log(id);
   };
@@ -95,6 +106,7 @@ try {
       await detail.locator('main').first().waitFor();
       await detail.evaluate(() => document.fonts.ready);
       if (id === 'fleet') await show(detail.getByRole('button', { name: 'Replay last 24 h' }), 135);
+      await redactVisibleAddresses(detail);
       await detail.screenshot({ path: join(shots, `${id}.jpg`), type: 'jpeg', quality: 92, animations: 'disabled' });
       console.log(id);
     }

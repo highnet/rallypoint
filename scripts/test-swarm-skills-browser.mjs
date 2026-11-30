@@ -20,13 +20,33 @@ const roleCommands = {
 };
 const skillPath = (role) => `.rallypoint/swarm/skills/swarm-${role}.md`;
 const sourceText = "# Fixture skill\n\nFollow the installed role.";
+let conceptState = "recorded";
+let privateMode = false;
 const mock = createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://localhost");
   response.setHeader("content-type", "application/json");
   if (pathname === "/repos/fixture/project") {
     response.end(JSON.stringify({ default_branch: "trunk" }));
   } else if (pathname.endsWith("/swarm_settings")) {
-    response.end(JSON.stringify([{ key: "visibility", value: "public" }]));
+    response.end(JSON.stringify([{ key: "visibility", value: privateMode ? "private" : "public" }]));
+  } else if (pathname.endsWith("/swarm_concepts")) {
+    if (conceptState === "unavailable") {
+      response.statusCode = 503;
+      response.end(JSON.stringify({ message: "Fixture outage" }));
+      return;
+    }
+    if (conceptState === "empty") {
+      response.end("[]");
+      return;
+    }
+    response.end(JSON.stringify([
+      { id: "reuse-work", name: "Reuse work", description: "Cache an intermediate result between steps.", created_at: "2026-05-01T00:00:00Z" },
+      { id: "try-a-smaller-change", name: "Try a smaller change", description: null, created_at: "2026-05-01T00:00:00Z" },
+    ]));
+  } else if (pathname.endsWith("/swarm_concept_trials")) {
+    response.end(JSON.stringify([
+      { id: 1, concept_id: "reuse-work", target: "main", outcome: "gained", delta: 4, ref: "#42", created_at: "2026-05-02T00:00:00Z" },
+    ]));
   } else if (pathname.endsWith("/swarm/skills")) {
     response.end(JSON.stringify(Object.keys(roleCommands).map((role) => ({
       name: `swarm-${role}.md`,
@@ -128,13 +148,62 @@ try {
 
   const require = createRequire(import.meta.url);
   await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
-  const violations = await page.evaluate(async () => (
-    (await window.axe.run()).violations
-      .filter(({ impact }) => impact === "critical" || impact === "serious")
-      .map(({ id }) => id)
-  ));
-  assert.deepEqual(violations, []);
+  const assertAccessible = async () => {
+    const violations = await page.evaluate(async () => (
+      (await window.axe.run()).violations
+        .filter(({ impact }) => impact === "critical" || impact === "serious")
+        .map(({ id }) => id)
+    ));
+    assert.deepEqual(violations, []);
+  };
+  await assertAccessible();
   console.log("Verified all six Skills prompts, raw source, keyboard, denied clipboard and mobile accessibility.");
+
+  for (const route of ["how-it-works", "protocol", "concepts"]) {
+    await page.goto(`${origin}/swarm/${route}`);
+    const contents = page.getByRole("navigation", { name: "On this page" });
+    await contents.waitFor();
+    for (const link of await contents.getByRole("link").all()) {
+      const fragment = await link.getAttribute("href");
+      assert.equal(await page.locator(fragment).count(), 1, `${route} renders the ${fragment} anchor`);
+    }
+    await contents.getByRole("link").first().press("Enter");
+    await page.waitForURL(`${origin}/swarm/${route}#*`);
+    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    await assertAccessible();
+
+    if (route === "how-it-works") {
+      await page.getByRole("heading", { name: "Filed", exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: "Start an agent" }).getAttribute("href"), "/swarm/protocol#prompts");
+    } else if (route === "protocol") {
+      const conductor = page.getByRole("button", { name: "Copy prompt: Run the swarm conductor" });
+      await conductor.press("Enter");
+      await conductor.locator("xpath=..").getByRole("status").filter({ hasText: "Copied to the clipboard." }).waitFor({ state: "attached" });
+      assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Repository: fixture\/project[\s\S]*swarm-conductor\.md/);
+      await page.getByText("No protocol changes yet.", { exact: false }).waitFor();
+    } else {
+      await page.getByRole("link", { name: "Reuse work", exact: true }).press("Enter");
+      await page.waitForURL(`${origin}/swarm/concepts#concept-evidence-reuse-work`);
+      await page.locator("summary").filter({ hasText: "1 trial" }).press("Enter");
+      assert.match(await page.getByRole("link", { name: "#42", exact: true }).getAttribute("href"), /issues\/42$/);
+      await page.getByText("No trial evidence recorded yet.").waitFor();
+      await assertAccessible();
+    }
+  }
+  conceptState = "empty";
+  await page.goto(`${origin}/swarm/concepts`);
+  await page.getByText("No concepts yet.", { exact: false }).waitFor();
+  conceptState = "unavailable";
+  await page.reload();
+  await page.getByRole("heading", { name: "Some memory could not be read" }).waitFor();
+  await page.getByText("Concepts are unavailable.", { exact: true }).waitFor();
+  privateMode = true;
+  for (const route of ["how-it-works", "protocol", "concepts", "skills"]) {
+    await page.goto(`${origin}/swarm/${route}`);
+    await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor();
+    assert.equal(await page.getByRole("navigation", { name: "On this page" }).count(), 0);
+  }
+  console.log("Verified Learn navigation, protocol prompts, concept trial evidence and mobile accessibility.");
 } finally {
   await browser?.close();
   if (server?.exitCode === null && !server.signalCode) {

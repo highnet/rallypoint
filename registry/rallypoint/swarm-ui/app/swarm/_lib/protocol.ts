@@ -67,44 +67,17 @@ export const ON_DUTY: { role: string; body: string }[] = [
   { role: "tester", body: "Available as in vanilla, for verification passes a project wants on top of the referee." },
 ];
 
-/** Copyable prompts for starting sessions, as on the protocol page. */
-export const START_PROMPTS: { title: string; when: string; prompt: string }[] = [
-  {
-    title: "Run one swarm agent",
-    when: "The default. The session picks its own role from the state of the repository.",
-    prompt:
-      "Run a swarm agent. Follow SWARM.md: `npx rallypoint swarm prepare`, take your role with `npx rallypoint swarm next`, do that one role, log progress with `npx rallypoint swarm log`, and leave a retro with `npx rallypoint swarm retro` before you end.",
-  },
-  {
-    title: "Work one target",
-    when: "Point a worker at one part of the goal.",
-    prompt:
-      "Run a swarm agent on one target. Follow SWARM.md, but take your role with `npx rallypoint swarm next <target>`. Read the target's playbook first, log progress, submit through the referee, and leave a retro.",
-  },
-  {
-    title: "Clear the review queue",
-    when: "Pull requests are piling up. Finishing work beats starting it.",
-    prompt:
-      "Repeat `npx rallypoint swarm next --only merger,reviewer` and do each role it gives you, one at a time. Never review or merge work this session wrote. Stop when it prints ROLE none. Leave one retro at the end.",
-  },
-  {
-    title: "Plan the next issues",
-    when: "The backlog is empty, or the strategy needs a fresh look.",
-    prompt:
-      "Run the swarm strategist: read `npx rallypoint swarm brief`, the playbooks and the concepts, then open the next issues with `npx rallypoint swarm plan plan.json`. Prefer porting a concept that already gained on one target to targets that have not tried it.",
-  },
-];
-
 const swarmCommand = "node .rallypoint/swarm/swarm.mjs";
 const logAndRetro = `Use \`${swarmCommand} log\` to record progress during the session. Before ending, record what helped, what slowed you down and one suggestion with \`${swarmCommand} retro\`, following the installed skill's command syntax.`;
-const agentJob = (target?: string) =>
-  `Follow the skill to check readiness and prepare a session, then run \`${swarmCommand} next${target ? ` ${target}` : ""}\` once. Read the files it names and perform only the assigned role. Stop if no role is available.\n${logAndRetro}`;
+const agentJob = (nextArgs = "") =>
+  `Follow the skill to check readiness and prepare a session, then run \`${swarmCommand} next${nextArgs ? ` ${nextArgs}` : ""}\` once. Read the files it names and perform only the assigned role. Stop if no role is available.\n${logAndRetro}`;
 
 export function buildSkillPrompts(
   repo: string,
   branch: string,
   installedPaths: readonly string[],
   targets: ReadonlyArray<{ id: string; name: string }>,
+  includeReview = false,
 ) {
   const jobs = [
     { id: "agent", title: "Run one swarm agent", when: "Take the next available job in the swarm.", job: agentJob() },
@@ -115,6 +88,13 @@ export function buildSkillPrompts(
       when: "Take one job from this target’s queue.",
       job: `Target: ${id}\n${agentJob(id)}`,
     })),
+    ...(includeReview ? [{
+      id: "agent",
+      variant: "review",
+      title: "Work through the review queue",
+      when: "Take one pending merge or independent review.",
+      job: agentJob("--only merger,reviewer"),
+    }] : []),
     {
       id: "conductor",
       title: "Run the swarm conductor",
@@ -144,7 +124,7 @@ export function buildSkillPrompts(
     const path = `.rallypoint/swarm/skills/swarm-${id}.md`;
     if (!installedPaths.includes(path)) return [];
     return [{
-      id: "target" in job ? `agent-${job.target}` : id,
+      id: "target" in job ? `agent-${job.target}` : "variant" in job ? "review-queue" : id,
       title: job.title,
       when: job.when,
       text: `Repository: ${repo}\nDefault branch: ${branch}\n\nStart a fresh session in a checkout of this repository on the default branch. Read and follow \`${path}\` in full.\n\n${job.job}`,

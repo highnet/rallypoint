@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { CopyBlock, Empty, Gate, GithubProblem, PageHead, Section } from "../_components/states";
+import { LearnContents, LearnLinks, SessionPrompts } from "../_components/learn";
+import { CopyBlock, Empty, Gate, GithubProblem, PageHead, Section, sectionHeadingId } from "../_components/states";
 import { buildSkillPrompts } from "../_lib/protocol";
 import { swarmConfig } from "../swarm.config";
 import { getSkills, getSwarmContext } from "../_lib/queries";
@@ -45,27 +46,16 @@ export default async function SkillsPage({
       ) : null}
       {!repo ? null : (
         <>
-          <Section title="Start a session" lede="Choose a role and paste its prompt into a fresh agent session.">
-            {prompts.length === 0 ? (
-              <Empty>{branch ? "No operational skills were found." : "The repository’s default branch is unavailable."}</Empty>
-            ) : (
-              <ul className="rp-prompts">
-                {prompts.map((prompt) => (
-                  <li key={prompt.id}>
-                    <h3>{prompt.title}</h3>
-                    <p className="rp-soft">{prompt.when}</p>
-                    <CopyBlock
-                      id={`rp-skill-prompt-${prompt.id}`}
-                      label={`Copy prompt: ${prompt.title}`}
-                      buttonText="Copy prompt"
-                      tabIndex={0}
-                      text={prompt.text}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
+          <LearnContents sections={[
+            { id: "skills-prompts", label: "Start a session" },
+            ...folders.map((folder) => ({ id: sectionHeadingId(folder.label), label: folder.label })),
+          ]} />
+          <SessionPrompts
+            prefix="rp-skill-prompt"
+            prompts={prompts}
+            sectionId="skills-prompts"
+            unavailable={branch ? "No operational skills were found." : "The repository’s default branch is unavailable."}
+          />
           {folders.map((folder) => (
             <Section key={folder.path} lede={<code>{folder.path}/</code>} title={folder.label}>
               {folder.error ? (
@@ -110,6 +100,11 @@ export default async function SkillsPage({
           ) : null}
         </>
       )}
+      <LearnLinks links={[
+        { href: "/swarm/protocol", label: "Read the protocol" },
+        { href: "/swarm/targets", label: "Explore targets" },
+        { href: "/swarm/sessions", label: "See past sessions" },
+      ]} />
     </>
   );
 }

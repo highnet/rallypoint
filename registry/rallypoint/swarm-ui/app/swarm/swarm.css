@@ -2578,3 +2578,80 @@
 .rp-fg-key-past {
   border-top: 3px dotted var(--rp-ink-soft);
 }
+
+/* Learn routes share the contents navigation, cards and delivery timeline. */
+.rp-learn-contents {
+  border-block: 1px solid var(--rp-rule);
+  margin-block: 24px;
+  padding-block: 8px;
+}
+
+.rp-learn-contents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rp-learn-contents a {
+  align-items: center;
+  display: inline-flex;
+  min-height: 32px;
+}
+
+.rp-learn-cards,
+.rp-learn-timeline {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+}
+
+.rp-learn-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.rp-learn-cards > li,
+.rp-learn-timeline > li {
+  border: 1px solid var(--rp-rule);
+  border-radius: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 16px;
+}
+
+.rp-learn-timeline > li > div {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.rp-learn-evidence {
+  grid-template-columns: 1fr;
+}
+
+.rp-learn-evidence details {
+  border-top: 1px solid var(--rp-rule);
+  margin-top: 12px;
+  padding-top: 8px;
+}
+
+.rp-learn-evidence summary {
+  cursor: pointer;
+  min-height: 32px;
+}
+
+.rp-learn-contents a:focus-visible,
+.rp-learn-evidence summary:focus-visible {
+  outline: 2px solid var(--rp-accent);
+  outline-offset: 3px;
+}
+
+.rp-section [id],
+.rp-section > h2[id] {
+  scroll-margin-top: 24px;
+}

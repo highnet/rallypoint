@@ -505,10 +505,13 @@
   width: 100%;
 }
 
-.rp-main > * {
-  margin-left: auto;
-  margin-right: auto;
+.rp-main > :not(.rp-overview) {
   max-width: var(--rp-measure);
+}
+
+/* Anchor even narrower content to the start of the centered route column. */
+.rp-swarm .rp-main > :not(.rp-overview) {
+  margin-inline: max(0px, calc((100% - var(--rp-measure)) / 2));
 }
 
 /*
@@ -525,7 +528,6 @@
 
 .rp-main > .rp-overview {
   margin: calc(-1 * var(--rp-main-top)) calc(-1 * var(--rp-gutter)) calc(-1 * var(--rp-main-bottom));
-  max-width: none;
 }
 
 @media (max-width: 899px) {
@@ -1366,9 +1368,13 @@
   border: 1px dashed var(--rp-rule);
   border-radius: var(--rp-radius-m);
   color: var(--rp-ink-soft);
-  margin: 8px 0 !important;
+  margin-block: 8px !important;
   max-width: none !important;
   padding: 18px 20px;
+}
+
+.rp-main > .rp-empty {
+  max-width: var(--rp-measure) !important;
 }
 
 .rp-code,

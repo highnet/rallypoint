@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.15.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.14.1...rallypoint-v0.15.0) (2026-11-30)
+
+
+### Features
+
+* **swarm-ui:** add copy-ready Skills prompts ([430f287](https://github.com/highnet/rallypoint/commit/430f287f4959953a390a9d69263cdb30b5aa995b))
+* **swarm-ui:** redesign the Learn routes ([0f682c9](https://github.com/highnet/rallypoint/commit/0f682c9c253871b956d68e4ff4b7dce217806cb6))
+* **swarm-ui:** redesign the Results routes ([fa1ef6f](https://github.com/highnet/rallypoint/commit/fa1ef6f6711c9a6bbbb84e34567974f9af02ea42))
+* **swarm-ui:** redesign the Swarm operations routes ([1e06c06](https://github.com/highnet/rallypoint/commit/1e06c068b81a8d2fe7791fc19ff8cdf4c3e98bd9))
+* **swarm-ui:** redesign the Swarm operations routes ([717475b](https://github.com/highnet/rallypoint/commit/717475ba275d3d67a8407458c03cb9b3464ea342))
+* **swarm-ui:** support project marks through the shared shell ([41ac7fb](https://github.com/highnet/rallypoint/commit/41ac7fb820f8c75ea3c5bc0f66d48e5177b6dd8c))
+
+
+### Bug Fixes
+
+* **swarm-ui:** keep legacy key parsing strict-type safe ([6b1033b](https://github.com/highnet/rallypoint/commit/6b1033b7817f9fabd68ff2637215dbb28e33a99a))
+
 ## [0.14.1](https://github.com/highnet/rallypoint/compare/rallypoint-v0.14.0...rallypoint-v0.14.1) (2026-11-30)
 
 

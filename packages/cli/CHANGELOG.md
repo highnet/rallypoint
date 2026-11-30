@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.2](https://github.com/highnet/rallypoint/compare/rallypoint-v0.16.1...rallypoint-v0.16.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* stabilize delegated Swarm setup and release smoke ([#141](https://github.com/highnet/rallypoint/issues/141)) ([6072bf5](https://github.com/highnet/rallypoint/commit/6072bf5b237c9b38ebe53f5cf526dd4e5ebd2e45))
+
 ## [0.16.1](https://github.com/highnet/rallypoint/compare/rallypoint-v0.16.0...rallypoint-v0.16.1) (2026-11-30)
 
 

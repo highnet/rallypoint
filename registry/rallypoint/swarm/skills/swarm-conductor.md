@@ -48,7 +48,8 @@ writes role memory.
 For every role, spawn a **new role subagent with fresh context** and a unique
 role agent ID. Request zero inherited turns where the client exposes that
 control; never reuse a child or send another role into its context. Give the
-child the dry run's generated prompt and require this lineage on every claim
+child the dry run's generated prompt with its registered session path and
+require this lineage on every claim
 and verdict:
 
 ```bash
@@ -59,6 +60,40 @@ node .rallypoint/scripts/review.mjs record --pr <N> --agent-id <reviewer-child> 
 A reviewer dispatched by the authoring worker is refused. Siblings dispatched
 by the non-authoring conductor remain independent. This exception does not make
 ordinary nested research subagents writers; they remain read-only.
+
+### Register and track a delegated role
+
+When dispatching through a client subagent tool (including Copilot), use a
+fresh agent ID for every role invocation. Before starting the child, register
+its assignment in Swarm memory using a dedicated session file:
+
+```sh
+session_path="$(git rev-parse --path-format=absolute --git-common-dir)/rallypoint-swarm/dispatched/<agent-id>.json"
+RALLYPOINT_SWARM_SESSION= RALLYPOINT_SWARM_SESSION_PATH="$session_path" \
+  node .rallypoint/swarm/swarm.mjs prepare --agent <agent-id> --role <role>
+```
+
+Include the selected `--target`, `--issue` and `--pr` when known. Pass the
+absolute session path and the returned session ID to the child. Tell the
+child to use the registered assignment in place of the generated prompt’s
+`prepare` and `next` commands. Use this path only when
+both sessions can access it. If registration fails, report the error before
+dispatching.
+
+While the client reports the child is active, wait in intervals of at most
+two minutes and run a one-shot heartbeat between waits:
+
+```sh
+RALLYPOINT_SWARM_SESSION= RALLYPOINT_SWARM_SESSION_PATH="$session_path" \
+  node .rallypoint/swarm/swarm.mjs heartbeat
+```
+
+Start tracking immediately after dispatch, and use the child's status from
+the client tool. Stop refreshing when the child exits or is cancelled. A retro
+ends the session. If the launch fails or the child exits without a retro, run
+`end --abandon` with the same environment if the session file still exists.
+If the conductor disappears, the fleet's heartbeat expiry removes the session
+from the live view and preserves its history.
 
 ## Each tick
 
@@ -89,13 +124,14 @@ ordinary nested research subagents writers; they remain read-only.
 
    Any refusal caused by an unreadable source means stop and escalate.
 5. Start **one separate session per dispatch** using the selected runtime.
+   For client role subagents, follow the registration and heartbeat steps above.
    When `RALLYPOINT_CODEX_CLOUD_ENV` is set and no runtime was selected,
    `swarm dispatch` defaults to Codex Cloud. Local commands stream in the
    foreground and report the role process's exit code. Dispatch exits with
    `1` for any nonzero child exit. Reserve the slot
    from dispatch through completion. On local timeout or uncertain Cloud
-   submission or status, inspect the role before retrying. Run the checked
-   command again without `--dry-run`. For a remote session launched from a
+   submission or status, inspect the role before retrying. For CLI dispatch,
+   run the checked command again without `--dry-run`. For a remote session launched from a
    client UI, copy the dry run's generated prompt verbatim into the fresh
    session on that branch. The generated prompt opens a session and takes the
    exact role and item with `swarm next`, which records the assignment.

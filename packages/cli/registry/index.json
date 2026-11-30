@@ -24,7 +24,7 @@
       "requires": [
         "swarm"
       ],
-      "fileCount": 84
+      "fileCount": 85
     },
     {
       "name": "swarm-dashboard",
@@ -33,7 +33,7 @@
       "requires": [
         "swarm"
       ],
-      "fileCount": 92
+      "fileCount": 93
     }
   ]
 }

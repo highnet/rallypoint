@@ -67,6 +67,8 @@ export const ON_DUTY: { role: string; body: string }[] = [
   { role: "tester", body: "Available as in vanilla, for verification passes a project wants on top of the referee." },
 ];
 
+export const CONDUCTOR_SKILL = ".rallypoint/swarm/skills/swarm-conductor.md";
+
 const swarmCommand = "node .rallypoint/swarm/swarm.mjs";
 const logAndRetro = `Use \`${swarmCommand} log\` to record progress during the session. Before ending, record what helped, what slowed you down and one suggestion with \`${swarmCommand} retro\`, following the installed skill's command syntax.`;
 const agentJob = (nextArgs = "") =>
@@ -130,4 +132,72 @@ export function buildSkillPrompts(
       text: `Repository: ${repo}\nDefault branch: ${branch}\n\nStart a fresh session in a checkout of this repository on the default branch. Read and follow \`${path}\` in full.\n\n${job.job}`,
     }];
   });
+}
+
+export const LOOP_MODES = {
+  conductor: {
+    label: 'Conductor',
+    roles: 'all roles',
+    description: 'Survey and dispatch across the whole swarm.',
+  },
+  builder: {
+    label: 'Builder',
+    roles: 'worker and fixer',
+    description: 'Dispatch sessions that implement work or address review feedback.',
+  },
+  judge: {
+    label: 'Judge',
+    roles: 'reviewer and merger',
+    description: 'Dispatch independent review and merge sessions.',
+  },
+  janitor: {
+    label: 'Janitor',
+    roles: 'janitor',
+    description: 'Dispatch cleanup sessions for stale coordination state.',
+  },
+};
+
+export function buildLoopPrompt({
+  repo,
+  branch,
+  mode,
+  pace,
+  targets,
+  concurrency,
+  budget,
+  focus,
+  effort,
+  escalations,
+}: {
+  repo: string;
+  branch: string;
+  mode: keyof typeof LOOP_MODES;
+  pace: string;
+  targets: readonly string[];
+  concurrency: string;
+  budget: string;
+  focus: string;
+  effort: string;
+  escalations: string;
+}) {
+  return [
+    ['/loop', pace, 'Run the Rallypoint swarm conductor.'].filter(Boolean).join(' '),
+    `Repository: ${repo}`,
+    `Default branch: ${branch}`,
+    '',
+    `Read and follow \`${CONDUCTOR_SKILL}\` in a checkout of this repository. Choose and verify the dispatch runtime as the skill directs.`,
+    '',
+    `Roles: dispatch ${mode === 'conductor' ? 'all eligible roles' : `only ${LOOP_MODES[mode].roles}`}.`,
+    `Targets: ${targets.length ? targets.join(', ') : 'all configured targets'}.`,
+    `Concurrency: at most ${concurrency} dispatched sessions at once.`,
+    `Budget: ${budget ? `stop dispatching after ${budget} sessions total` : 'run until stopped'}.`,
+    `Focus: ${focus} within the selected roles.`,
+    pace
+      ? `Pace: run every ${pace}.`
+      : 'Pace: wake sooner while sessions are running and later when the queue is idle.',
+    `Session effort: ${effort === 'high' ? 'request high effort where the dispatch runtime supports it' : 'use the runtime default'}.`,
+    `Escalations: ${escalations === 'notify' ? 'notify me when possible and log the reason' : 'record the reason in the conductor log'}. Pause affected work and wait for operator input.`,
+    '',
+    `Each tick, run \`${swarmCommand} status\`. Keep the skill’s lease, independent review and retro requirements. Use a separate session for each dispatched role.`,
+  ].join('\n');
 }

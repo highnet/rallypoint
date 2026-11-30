@@ -7,8 +7,8 @@ Open on the Rallypoint Swarm homepage with Joaquin’s introduction, explain how
 | Time | Shot | English narration |
 | --- | --- | --- |
 | 00:00–00:09 | Rallypoint Swarm homepage. | I'm Joaquin, and I built Rallypoint Swarm to answer a question. How do you get a team of agents to build a board game engine together? |
-| 00:09–00:20 | Animated sequence showing how the wizard pitch became a running swarm. | I gave the wizard one goal: build stronger board game engines. Genesis prepared the Arena repository. The conductor dispatches agents, and the referee tests each change. |
-| 00:20–00:27 | Result card, then the verified match row. | Take chess. In Swarm Arena, agents tested their new engine against the previous release. The new engine won. |
+| 00:09–00:20 | Animated sequence showing how the wizard pitch became a running swarm. | Rallypoint Swarm turned one pitch into a running swarm. Its wizard defined the goal. Genesis set up the repo. The conductor dispatches agents, and the referee tests their changes. |
+| 00:20–00:27 | Result card, then the verified match row. | Take chess. The Rallypoint Swarm referee tested the new engine against the previous release. The candidate won. |
 | 00:27–00:36 | Chess improvement history, then the replay at speed. | Swarm Arena is one example. With Rallypoint Swarm, you bring your own goal and decide how to measure progress. |
 | 00:36–00:50 | Rallypoint Swarm wizard, from pitch through generated setup. | Open the wizard at Rallypoint dot tools, slash swarm, slash wizard. Give it your goal and a way to measure success. It generates a setup prompt and config for your repo. |
 | 00:50–01:02 | Existing Arena deployment and Protocol. | Rallypoint Swarm includes a wizard, conductor, referee, shared memory, and a starter dashboard. Its protocol coordinates claims, independent reviews, and checks before changes ship. |
@@ -22,9 +22,9 @@ Open on the Rallypoint Swarm homepage with Joaquin’s introduction, explain how
 | Shot | English narration |
 | --- | --- |
 | Rallypoint Swarm homepage | “I'm Joaquin, and I built Rallypoint Swarm to answer a question. How do you get a team of agents to build a board game engine together?” |
-| How Rallypoint Swarm created and manages the Arena | “I gave the wizard one goal: build stronger board game engines. Genesis prepared the Arena repository. The conductor dispatches agents, and the referee tests each change.” |
-| Result card and verified match score | “Take chess. In Swarm Arena, agents tested their new engine against the previous release. The new engine won.” |
-| Arena overview | “Swarm Arena is one example. You can build a swarm around your own project. Here, the agents built engines for four board games.” |
+| How Rallypoint Swarm created and manages the Arena | “Rallypoint Swarm turned one pitch into a running swarm. Its wizard defined the goal. Genesis set up the repo. The conductor dispatches agents, and the referee tests their changes.” |
+| Result card and verified match score | “Take chess. The Rallypoint Swarm referee tested the new engine against the previous release. The candidate won.” |
+| Arena overview | “Rallypoint Swarm works with the goal you give it. Swarm Arena is one example, with engines for four board games.” |
 | Chess climb and versions | “The chess climb shows how strength changed over time on a separate ladder. Open Versions to see what shipped and when.” |
 | Replay from the match, then cut to the pitch | “Here are a few moves from the match. How can you get agents to work together and prove their changes work? Let's set up a Rallypoint Swarm.” |
 

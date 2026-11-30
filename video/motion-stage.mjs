@@ -44,8 +44,8 @@ const focus = {
   skills: [[530, 320], [900, 540], 1.19],
 };
 const slides = {
-  'arena-creation': { when: 0, until: 11, title: 'How we built Swarm Arena', layout: 'details',
-    revealAt: [0.52, 3.7, 6.2, 8.6], items: [
+  'arena-creation': { when: 0, until: 11, title: 'Rallypoint Swarm built the Arena', layout: 'details',
+    revealAt: [1.85, 4.2, 6.15, 8.6], items: [
       'Wizard · Set one goal: stronger board-game engines',
       'Genesis · Prepared the repository in a pull request',
       'Conductor · Dispatches agents to the work',

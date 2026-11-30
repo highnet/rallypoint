@@ -11,7 +11,8 @@ const only = process.argv[3];
 await mkdir(shots, { recursive: true });
 
 const arena = 'https://swarm-arena-race.vercel.app';
-const wizard = 'https://rallypoint.tools/swarm/wizard';
+const swarm = 'https://rallypoint.tools/swarm';
+const wizard = `${swarm}/wizard`;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' });
 const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-US', colorScheme: 'dark' });
 
@@ -40,6 +41,11 @@ try {
   };
   const show = (locator, offset = 135) => locator.evaluate((element, top) =>
     window.scrollBy({ top: element.getBoundingClientRect().top - top, behavior: 'instant' }), offset);
+  if (!only || only === '--swarm-home') {
+    await visit(swarm);
+    await page.getByRole('heading', { level: 1 }).first().waitFor();
+    await shot('swarm-home');
+  }
   if (!only || only === '--replay-only') {
     await visit(`${arena}/engines/chess`);
     const match = page.getByRole('row').filter({ hasText: /v0\.12.*v0\.11.*62/ }).first();

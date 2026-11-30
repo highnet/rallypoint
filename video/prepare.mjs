@@ -11,7 +11,9 @@ for (const line of script.split('\n').slice(script.split('\n').findIndex((line) 
   if (match) fullLines.push(match[1]);
 }
 const scene = (seconds, shots) => ({ seconds, shots });
+const introduction = scene(7, ['swarm-home']);
 const short = [
+  introduction,
   scene(7, ['result-card', 'chess-match']),
   scene(9, ['chess-climb', ...moves]),
   scene(14, ['wizard-1', 'wizard-3', 'wizard-genesis']),
@@ -20,6 +22,7 @@ const short = [
   scene(6, ['end-card']),
 ];
 const full = [
+  introduction,
   scene(8, ['result-card', 'chess-match']),
   scene(8, ['progress']),
   scene(9, ['chess-climb', 'chess-versions']),

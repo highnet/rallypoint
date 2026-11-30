@@ -1,6 +1,6 @@
 # Swarm Arena film
 
-[Script and shot list](script.md). Capture uses the public Rallypoint wizard and Arena. The walkthrough goes through all seven wizard steps, shows the generated launch instructions, and cuts to the existing Arena deployment. A new swarm is not launched during capture.
+[Script and shot list](script.md). Capture uses the public Rallypoint Swarm homepage, wizard, and Arena. Both cuts open on the homepage with Joaquin’s introduction and then show the verified chess result. The walkthrough goes through all seven wizard steps, shows the generated launch instructions, and cuts to the existing Arena deployment. A new swarm is not launched during capture.
 
 ## Build the cuts
 

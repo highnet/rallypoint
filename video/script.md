@@ -1,24 +1,26 @@
 # Rallypoint Swarm featuring Swarm Arena
 
-Open with the recorded 128-game head-to-head on November 26, 2026. The 62 wins, 45 losses, and 21 draws are from v0.12's perspective. The climb chart uses separate ladder estimates. Source [Arena chess workbench](https://swarm-arena-race.vercel.app/engines/chess).
+Open on the Rallypoint Swarm homepage with Joaquin’s introduction, then cut to the recorded 128-game head-to-head on November 26, 2026. The 62 wins, 45 losses, and 21 draws are from v0.12's perspective. The climb chart uses separate ladder estimates. Source [Arena chess workbench](https://swarm-arena-race.vercel.app/engines/chess).
 
-## Quick look · 60 seconds
+## Quick look · 67 seconds
 
 | Time | Shot | English narration |
 | --- | --- | --- |
-| 00:00–00:07 | Result card, then the verified match row. | Chess v zero point twelve beat v zero point eleven. Sixty-two wins, forty-five losses, twenty-one draws. |
-| 00:07–00:16 | Chess improvement history, then the replay at speed. | That's Swarm Arena. Coding agents build game engines, and matches show which changes make them stronger. |
-| 00:16–00:30 | Rallypoint Swarm wizard, from pitch through generated setup. | Want that loop for your own project? Open the Rallypoint Swarm wizard. Describe your goal, choose a referee, and get launch instructions for your repo. You decide what better means. |
-| 00:30–00:42 | Existing Arena deployment and Protocol. | Here in the live Arena, the Rallypoint Swarm protocol keeps agents coordinated. One agent claims the work. Another reviews the exact change before it ships. |
-| 00:42–00:54 | Fleet graph and a session detail. | Open Fleet to see who's doing what. Follow a role on the graph, then open a session to see what the agent learned. That gives the next agent a head start. |
-| 00:54–01:00 | Arena invitation and URL. | Try the Rallypoint Swarm wizard. Explore the live Swarm Arena. |
+| 00:00–00:07 | Rallypoint Swarm homepage. | I'm Joaquin, and I built Rallypoint Swarm to help coding agents work together and measure what gets better. |
+| 00:07–00:14 | Result card, then the verified match row. | Chess v zero point twelve beat v zero point eleven. Sixty-two wins, forty-five losses, twenty-one draws. |
+| 00:14–00:23 | Chess improvement history, then the replay at speed. | That's Swarm Arena. Coding agents build game engines, and matches show which changes make them stronger. |
+| 00:23–00:37 | Rallypoint Swarm wizard, from pitch through generated setup. | Want that loop for your own project? Open the Rallypoint Swarm wizard. Describe your goal, choose a referee, and get launch instructions for your repo. You decide what better means. |
+| 00:37–00:49 | Existing Arena deployment and Protocol. | Here in the live Arena, the Rallypoint Swarm protocol keeps agents coordinated. One agent claims the work. Another reviews the exact change before it ships. |
+| 00:49–01:01 | Fleet graph and a session detail. | Open Fleet to see who's doing what. Follow a role on the graph, then open a session to see what the agent learned. That gives the next agent a head start. |
+| 01:01–01:07 | Arena invitation and URL. | Try the Rallypoint Swarm wizard. Explore the live Swarm Arena. |
 
 ## Full cut
 
-### The result
+### Joaquin’s introduction and the result
 
 | Shot | English narration |
 | --- | --- |
+| Rallypoint Swarm homepage | “I'm Joaquin, and I built Rallypoint Swarm to help coding agents work together and measure what gets better.” |
 | Result card and verified match score | “Chess v zero point twelve beat v zero point eleven. Sixty-two wins, forty-five losses, and twenty-one draws.” |
 | Arena overview | “That's Swarm Arena. Coding agents build engines for chess, Go, Othello, and Hex. Real matches show which changes make them stronger.” |
 | Chess climb and versions | “The chess climb shows how strength changed over time on a separate ladder. Open Versions to see what shipped and when.” |

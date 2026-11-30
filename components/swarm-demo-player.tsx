@@ -6,8 +6,8 @@ import { useState } from "react";
 import styles from "./swarm-demo-player.module.css";
 
 const cuts = [
-  { name: "Quick look", duration: "1:09", id: "V0298m5CNigKzgoH3pqdCgxDtyYgucn02VD00ybgYmug9k" },
-  { name: "Full walkthrough", duration: "4:22", id: "zOMjSfoKW2luzlgvTF02s1V3EvbVTRnugx9rrO02m01PWQ" },
+  { name: "Quick look", duration: "1:20", id: "oOgZ4fEDRjDkeGiLZ3400Rshk00R4koPpY6TfsUO4mWHk" },
+  { name: "Full walkthrough", duration: "4:33", id: "ZDxhQdrxE101GbNlqvHhEo3xakCXX2RCfdlUYZpWuBmI" },
 ] as const;
 
 export function SwarmDemoPlayer() {
@@ -17,9 +17,9 @@ export function SwarmDemoPlayer() {
   const player = `https://player.mux.com/${cut.id}`;
 
   return (
-    <div className={styles.demo} id="watch">
+    <section className={styles.demo} id="watch" aria-labelledby="swarm-demo-title">
       <div className={styles.header}>
-        <h3>Watch Swarm Arena</h3>
+        <h3 id="swarm-demo-title">Watch Rallypoint Swarm in action</h3>
         <div className={styles.cuts} role="group" aria-label="Video length">
           {cuts.map(({ name, duration }, index) => (
             <button
@@ -50,7 +50,7 @@ export function SwarmDemoPlayer() {
           <button className={styles.play} type="button" onClick={() => setOpen(true)}>
             <span
               className={styles.poster}
-              style={{ backgroundImage: `url(https://image.mux.com/${cut.id}/thumbnail.webp?time=9&width=1280)` }}
+              style={{ backgroundImage: `url(https://image.mux.com/${cut.id}/thumbnail.webp?time=0.5&width=1280)` }}
               aria-hidden="true"
             />
             <span className={styles.playLabel}>
@@ -61,6 +61,6 @@ export function SwarmDemoPlayer() {
         )}
       </div>
       <a className={styles.external} href={player}>Open video on Mux</a>
-    </div>
+    </section>
   );
 }

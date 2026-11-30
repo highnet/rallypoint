@@ -7,6 +7,7 @@ if (!playwright) throw new Error('Set PLAYWRIGHT_MODULE to Seekreel’s playwrig
 const { chromium } = await import(pathToFileURL(resolve(playwright)).href);
 const output = resolve(process.argv[2]);
 const shots = join(output, 'shots');
+const only = process.argv[3];
 await mkdir(shots, { recursive: true });
 
 const arena = 'https://swarm-arena-race.vercel.app';
@@ -38,55 +39,64 @@ try {
     console.log(id);
   };
   const show = (locator, offset = 135) => locator.evaluate((element, top) =>
-    window.scrollBy(0, element.getBoundingClientRect().top - top), offset);
-  await visit(`${arena}/engines/chess`);
-  const match = page.getByRole('row').filter({ hasText: /v0\.12.*v0\.11.*62/ }).first();
-  await match.waitFor();
-  await show(page.getByRole('heading', { name: 'Matches', exact: true }).first());
-  await shot('chess-match');
-  await show(page.getByRole('heading', { name: 'The climb', exact: true }).first());
-  await shot('chess-climb');
-  await show(page.getByRole('heading', { name: 'Versions', exact: true }).first());
-  await shot('chess-versions');
-  const game = await match.getByRole('link').first().getAttribute('href').catch(() => null);
-  await visit(new URL(game || '/matches/run-001-chess-mwxjkeay', arena).href);
-  const replay = page.locator('a[href^="/games/"]').first();
-  await replay.waitFor();
-  const replayPath = await replay.getAttribute('href');
-  await visit(new URL(replayPath, arena).href);
-  await shot('chess-game');
-  const next = page.getByRole('button', { name: /next move|next ply|step forward|^next$/i }).first();
-  if (await next.count()) {
-    for (let frame = 1; frame <= 16 && await next.isEnabled(); frame += 1) {
-      await next.click();
+    window.scrollBy({ top: element.getBoundingClientRect().top - top, behavior: 'instant' }), offset);
+  if (!only || only === '--replay-only') {
+    await visit(`${arena}/engines/chess`);
+    const match = page.getByRole('row').filter({ hasText: /v0\.12.*v0\.11.*62/ }).first();
+    await match.waitFor();
+    await show(page.getByRole('heading', { name: 'The climb', exact: true }).first());
+    await shot('chess-climb');
+    await show(page.getByRole('heading', { name: 'Versions', exact: true }).first());
+    await shot('chess-versions');
+    const game = await match.getByRole('link').first().getAttribute('href').catch(() => null);
+    await visit(new URL(game || '/matches/run-001-chess-mwxjkeay', arena).href);
+    await show(page.getByRole('heading', { name: 'The score', exact: true }).first(), 160);
+    await shot('chess-match');
+    const replay = page.locator('a[href^="/games/"]').first();
+    await replay.waitFor();
+    const replayPath = await replay.getAttribute('href');
+    await visit(new URL(replayPath, arena).href);
+    await page.locator('main').first().evaluate((main) => { main.style.zoom = '0.75'; });
+    const replayHeading = page.getByRole('heading', { name: 'Replay', exact: true });
+    const slider = page.getByRole('slider').first();
+    await slider.press('Home');
+    await show(replayHeading, 125);
+    await shot('chess-game');
+    for (let frame = 1; frame <= 16; frame += 1) {
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await show(replayHeading, 125);
       await shot(`move-${frame}`);
     }
   }
 
-  await visit(wizard);
-  const example = page.getByRole('button', { name: 'Use this example' });
-  const pitch = page.getByRole('textbox', { name: 'Your pitch' });
-  for (let attempt = 0; attempt < 5 && !(await pitch.inputValue()); attempt += 1) {
-    await example.click();
-    await page.waitForFunction(() => Boolean(document.querySelector('textarea')?.value), undefined, { timeout: 1500 }).catch(() => null);
-  }
-  if (!(await pitch.inputValue())) throw new Error('Wizard example did not populate the pitch');
-  await show(page.getByText(/Step 1 of 7/).first());
-  await shot('wizard-1');
-  for (let step = 2; step <= 7; step += 1) {
-    await page.getByRole('button', { name: /^Next:/ }).click();
-    const stepLabel = page.getByText(new RegExp(`Step ${step} of 7`)).first();
-    await stepLabel.waitFor();
-    await show(stepLabel);
-    await shot(`wizard-${step}`);
-  }
+  if (!only) {
+    await visit(wizard);
+    const example = page.getByRole('button', { name: 'Use this example' });
+    const pitch = page.getByRole('textbox', { name: 'Your pitch' });
+    for (let attempt = 0; attempt < 5 && !(await pitch.inputValue()); attempt += 1) {
+      await example.click();
+      await page.waitForFunction(() => Boolean(document.querySelector('textarea')?.value), undefined, { timeout: 1500 }).catch(() => null);
+    }
+    if (!(await pitch.inputValue())) throw new Error('Wizard example did not populate the pitch');
+    await show(page.getByText(/Step 1 of 7/).first());
+    await shot('wizard-1');
+    for (let step = 2; step <= 7; step += 1) {
+      await page.getByRole('button', { name: /^Next:/ }).click();
+      const stepLabel = page.getByText(new RegExp(`Step ${step} of 7`)).first();
+      await stepLabel.waitFor();
+      await show(stepLabel);
+      await shot(`wizard-${step}`);
+    }
 
-  for (const [label, headline] of [
-    ['wizard-genesis', 'Let an agent do the whole setup'],
-    ['wizard-launch', 'Prompts to keep it running'],
-  ]) {
-    await show(page.getByRole('heading', { name: headline, exact: true }));
-    await shot(label);
+    for (const [label, headline] of [
+      ['wizard-genesis', 'Let an agent do the whole setup'],
+      ['wizard-launch', 'Prompts to keep it running'],
+    ]) {
+      await show(page.getByRole('heading', { name: headline, exact: true }));
+      await shot(label);
+    }
+
   }
 
   const routes = [
@@ -95,9 +105,15 @@ try {
     ['versions', '/versions'], ['graveyard', '/graveyard'], ['fleet', '/fleet'],
     ['sessions', '/sessions'], ['rallypoint', '/rallypoint'], ['board', '/board'],
     ['messages', '/messages'], ['how', '/how-it-works'], ['protocol', '/protocol'],
-    ['concepts', '/concepts'], ['skills', '/skills'],
+    ['concepts', '/concepts'], ['skills', '/skills'], ['chess-play', '/engines/chess/play'],
   ];
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  if (only) {
+    const selected = only.slice(2);
+    for (let index = routes.length - 1; index >= 0; index -= 1) {
+      if (routes[index][0] !== selected) routes.splice(index, 1);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(routes.length, 4) }, async () => {
     const detail = await context.newPage();
     while (routes.length) {
       const [id, path] = routes.shift();
@@ -105,10 +121,53 @@ try {
       if (!response?.ok()) throw new Error(`Cannot capture ${path}: HTTP ${response?.status()}`);
       await detail.locator('main').first().waitFor();
       await detail.evaluate(() => document.fonts.ready);
-      if (id === 'fleet') await show(detail.getByRole('button', { name: 'Replay last 24 h' }), 135);
-      await redactVisibleAddresses(detail);
-      await detail.screenshot({ path: join(shots, `${id}.jpg`), type: 'jpeg', quality: 92, animations: 'disabled' });
-      console.log(id);
+      const capture = async (label) => {
+        await redactVisibleAddresses(detail);
+        await detail.screenshot({ path: join(shots, `${label}.jpg`), type: 'jpeg', quality: 92, animations: 'disabled' });
+        console.log(label);
+      };
+      const heading = {
+        progress: 'The engines', news: 'The latest', engines: 'The four',
+        games: 'By engine', graveyard: 'Chess', sessions: 'The session log',
+        messages: 'Every thread', concepts: 'Concept × game', skills: 'Roles',
+      }[id];
+      if (heading) {
+        const target = detail.getByRole('heading', { name: heading, exact: true }).first();
+        await target.waitFor();
+        await show(target, 140);
+      }
+      if (id === 'fleet') {
+        await detail.getByRole('button', { name: 'What\'s happening', exact: true }).waitFor();
+        await show(detail.getByRole('button', { name: 'Replay last 24 h' }), 135);
+      }
+      if (id === 'chess-play') {
+        await detail.getByRole('heading', { level: 1 }).first().waitFor();
+        await detail.locator('main').first().evaluate((main) => { main.style.zoom = '0.80'; });
+      }
+      await capture(id);
+      if (id === 'fleet') {
+        await detail.getByRole('button', { name: 'The swarm', exact: true }).click();
+        await capture('fleet-swarm');
+        await detail.getByRole('button', { name: 'Replay last 24 h' }).click();
+        await capture('fleet-replay');
+      }
+      if (id === 'sessions') {
+        const log = detail.locator('details').filter({ hasText: 'The whole log' }).first();
+        if (await log.getAttribute('open') === null) await log.locator('summary').click();
+        await detail.getByRole('button', { name: 'Chess', exact: true }).first().click();
+        const retro = detail.getByRole('link', { name: /^msg#\d+/ }).first();
+        await show(retro, 325);
+        await capture('session-detail');
+      }
+      if (id === 'messages') {
+        const thread = detail.locator('main a[href="/messages/52"]');
+        const href = await thread.first().getAttribute('href');
+        await detail.goto(new URL(href, arena).href, { waitUntil: 'domcontentloaded' });
+        const title = detail.locator('main h1').first();
+        await title.waitFor();
+        await show(title, 175);
+        await capture('message-detail');
+      }
     }
     await detail.close();
   }));

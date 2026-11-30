@@ -12,23 +12,32 @@ for (const line of script.split('\n').slice(script.split('\n').findIndex((line) 
 }
 const scene = (seconds, shots) => ({ seconds, shots });
 const short = [
-  scene(9, ['chess-match']),
-  scene(8, ['chess-climb', ...moves]),
-  scene(14, ['wizard-1', 'wizard-2', 'wizard-3', 'wizard-4', 'wizard-genesis']),
-  scene(13, ['protocol', 'fleet']),
-  scene(10, ['sessions', 'versions', 'graveyard']),
-  scene(6, ['progress']),
+  scene(7, ['result-card', 'chess-match']),
+  scene(9, ['chess-climb', ...moves]),
+  scene(14, ['wizard-1', 'wizard-3', 'wizard-genesis']),
+  scene(12, ['arena-handoff', 'protocol']),
+  scene(12, ['fleet', 'fleet-swarm', 'session-detail']),
+  scene(6, ['end-card']),
 ];
 const full = [
-  scene(35, ['chess-match', 'chess-versions', 'chess-climb', ...moves]),
-  scene(14, ['wizard-1']), scene(13, ['wizard-2']), scene(14, ['wizard-3']),
-  scene(13, ['wizard-4']), scene(12, ['wizard-5']), scene(13, ['wizard-6']),
-  scene(16, ['wizard-7', 'wizard-genesis', 'wizard-launch', 'progress']),
-  scene(14, ['progress', 'news']), scene(21, ['engines', 'chess-climb', 'go', 'othello', 'hex']),
-  scene(14, ['games', 'chess-game']), scene(16, ['versions', 'graveyard']),
-  scene(18, ['fleet']), scene(15, ['sessions']), scene(18, ['rallypoint', 'board']),
-  scene(14, ['messages']), scene(16, ['how', 'protocol']), scene(17, ['concepts', 'skills']),
-  scene(15, ['progress']),
+  scene(8, ['result-card', 'chess-match']),
+  scene(8, ['progress']),
+  scene(9, ['chess-climb', 'chess-versions']),
+  scene(10, [...moves, 'wizard-1']),
+  scene(10, ['wizard-1']), scene(11, ['wizard-2']), scene(12, ['wizard-3']),
+  scene(11, ['wizard-4']), scene(11, ['wizard-5']), scene(10, ['wizard-6']),
+  scene(16, ['wizard-7', 'wizard-genesis', 'wizard-launch']),
+  scene(17, ['arena-handoff', 'how', 'protocol']),
+  scene(15, ['fleet', 'fleet-swarm', 'fleet-replay']),
+  scene(13, ['sessions', 'session-detail']),
+  scene(14, ['rallypoint', 'board']),
+  scene(10, ['messages', 'message-detail']),
+  scene(10, ['progress', 'news']),
+  scene(13, ['engines', 'chess-climb', 'go', 'othello', 'hex']),
+  scene(11, ['games', 'chess-game', 'chess-play']),
+  scene(12, ['versions', 'graveyard']),
+  scene(13, ['concepts', 'skills']),
+  scene(9, ['end-card']),
 ];
 
 const fps = 12;
@@ -47,8 +56,22 @@ for (const [name, plan, lines] of [['short', short, shortLines], ['full', full, 
     const sceneFrames = seconds * fps;
     const motion = shots.filter((id) => id.startsWith('move-')).length;
     const stillFrames = sceneFrames - motion * 3;
-    const stills = shots.length - motion;
+    const weights = shots.filter((id) => !id.startsWith('move-')).map((id) => {
+      if (id === 'result-card') return 2;
+      if (name === 'full') {
+        return {
+          'arena-handoff': 0.55, how: 0.55, protocol: 2.5,
+          'wizard-7': 0.55, 'wizard-genesis': 1.15, 'wizard-launch': 1.15,
+          fleet: 1.4, 'fleet-swarm': 0.45, 'fleet-replay': 1,
+          sessions: 0.55, 'session-detail': 1,
+        }[id] ?? 1;
+      }
+      if (id === 'arena-handoff') return 0.45;
+      return 1;
+    });
+    const weightTotal = weights.reduce((total, weight) => total + weight, 0);
     let stillNumber = 0;
+    let stillWeight = 0;
     narration.push({ start: frames / fps, duration: seconds, text });
     const chunks = text.match(/(?:\S+\s*){1,9}/g) ?? [];
     let offset = 0;
@@ -58,9 +81,12 @@ for (const [name, plan, lines] of [['short', short, shortLines], ['full', full, 
       offset += length;
     }
     for (const shot of shots) {
-      const duration = shot.startsWith('move-') ? .25 : (
-        Math.round((stillNumber + 1) * stillFrames / stills) - Math.round(stillNumber++ * stillFrames / stills)
-      ) / fps;
+      let duration = 0.25;
+      if (!shot.startsWith('move-')) {
+        const before = Math.round(stillWeight * stillFrames / weightTotal);
+        stillWeight += weights[stillNumber++];
+        duration = (Math.round(stillWeight * stillFrames / weightTotal) - before) / fps;
+      }
       clips.push({ label: shot, still: `shots/${shot}.jpg`, duration });
     }
     frames += sceneFrames;

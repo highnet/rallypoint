@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -32,8 +33,9 @@ const ffmpeg = (args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'e
 const stamp = (seconds) => new Date(Math.round(seconds * 1000)).toISOString().slice(11, 23).replace('.', ',');
 
 for (const [index, scene] of scenes.entries()) {
-  const raw = join(work, `${index}.mp3`);
-  const timing = join(work, `${index}.json`);
+  const cacheId = createHash('sha256').update(JSON.stringify([voiceId, model, scene.text])).digest('hex').slice(0, 16);
+  const raw = join(work, `${index}-${cacheId}.mp3`);
+  const timing = join(work, `${index}-${cacheId}.json`);
   const wav = join(work, `${index}.wav`);
   if (!(await access(raw).then(() => true, () => false) && await access(timing).then(() => true, () => false))) {
     const response = await fetch(`${api}/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
@@ -53,7 +55,7 @@ for (const [index, scene] of scenes.entries()) {
   if (pace > 1.35) throw new Error(`Scene ${index + 1} needs a longer cut to fit its narration naturally`);
   ffmpeg(['-i', raw, '-af', `atempo=${pace},apad`, '-t', String(scene.duration), '-ar', '48000', '-ac', '1', wav]);
   audio.push(`file '${index}.wav'`);
-  const words = [...alignment.characters.join('').matchAll(/(?:\S+\s*){1,9}/g)];
+  const words = [...alignment.characters.join('').matchAll(/(?:\S+\s*){1,7}/g)];
   for (const { 0: text, index: start } of words) {
     const from = alignment.character_start_times_seconds[start] / pace;
     const to = alignment.character_end_times_seconds[start + text.trimEnd().length - 1] / pace;

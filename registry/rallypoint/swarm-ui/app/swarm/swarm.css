@@ -499,18 +499,19 @@
 .rp-main {
   --rp-main-top: 48px;
   --rp-main-bottom: 112px;
-  align-content: start;
-  display: grid;
   grid-area: main;
-  grid-template-columns: minmax(0, 1fr) minmax(0, var(--rp-measure)) minmax(0, 1fr);
   min-width: 0;
   padding: var(--rp-main-top) var(--rp-gutter) var(--rp-main-bottom);
   width: 100%;
 }
 
-.rp-main > * {
-  grid-column: 2;
-  min-width: 0;
+.rp-main > :not(.rp-overview) {
+  max-width: var(--rp-measure);
+}
+
+/* Anchor even narrower content to the start of the centered route column. */
+.rp-swarm .rp-main > :not(.rp-overview) {
+  margin-inline: max(0px, calc((100% - var(--rp-measure)) / 2));
 }
 
 /*
@@ -526,7 +527,6 @@
 }
 
 .rp-main > .rp-overview {
-  grid-column: 1 / -1;
   margin: calc(-1 * var(--rp-main-top)) calc(-1 * var(--rp-gutter)) calc(-1 * var(--rp-main-bottom));
 }
 

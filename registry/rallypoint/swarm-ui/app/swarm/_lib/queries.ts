@@ -790,16 +790,19 @@ export type SkillFolder = {
 
 export async function getSkills(selected?: string) {
   const repo = readGithubRepo();
-  const folders: SkillFolder[] = await Promise.all(
-    SKILL_FOLDERS.map(async (folder) => {
-      const read = await listDirectory(folder.path);
-      return {
-        ...folder,
-        entries: read.ok ? read.data.filter((entry) => entry.type === "file") : [],
-        error: read.ok ? null : read,
-      };
-    }),
-  );
+  const [folders, branch] = await Promise.all([
+    Promise.all(
+      SKILL_FOLDERS.map(async (folder): Promise<SkillFolder> => {
+        const read = await listDirectory(folder.path);
+        return {
+          ...folder,
+          entries: read.ok ? read.data.filter((entry) => entry.type === "file") : [],
+          error: read.ok ? null : read,
+        };
+      }),
+    ),
+    readDefaultBranch(),
+  ]);
   let file: { path: string; text: string | null; error: GithubFailure | null } | null = null;
   // Only files the listing returned can be opened, so the query string cannot
   // read anything else in the repository.
@@ -808,5 +811,5 @@ export async function getSkills(selected?: string) {
     const read = await readFile(selected);
     file = { path: selected, text: read.ok ? read.data : null, error: read.ok ? null : read };
   }
-  return { repo, folders, file };
+  return { repo, folders, file, branch };
 }

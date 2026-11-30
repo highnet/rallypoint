@@ -72,18 +72,20 @@ export function CopyBlock({
   label,
   id,
   className = "rp-code",
+  buttonText,
   tabIndex,
 }: {
   text: string;
   label: string;
   id: string;
   className?: string;
+  buttonText?: string;
   tabIndex?: number;
 }) {
   return (
     <div className="rp-copy-block">
       <div className="rp-copy-bar">
-        <CopyButton label={label} targetId={id} text={text} />
+        <CopyButton buttonText={buttonText} label={label} targetId={id} text={text} />
       </div>
       <pre className={className} id={id} tabIndex={tabIndex}>
         {text}

@@ -369,7 +369,7 @@ await test("swarm-ui: every prompt, command and file block has a copy button", a
     const pres = source.match(/<pre\b/g)?.length ?? 0;
     if (file === "_components/states.tsx") {
       assert.equal(pres, 1, "states.tsx renders <pre> only inside CopyBlock");
-      assert.match(source, /<CopyButton label=\{label\} targetId=\{id\} text=\{text\} \/>[\s\S]*<pre className=\{className\} id=\{id\}/);
+      assert.match(source, /<CopyButton buttonText=\{buttonText\} label=\{label\} targetId=\{id\} text=\{text\} \/>[\s\S]*<pre className=\{className\} id=\{id\}/);
       assert.doesNotMatch(source, /"use client"/, "CopyBlock stays server-rendered");
     } else {
       assert.equal(pres, 0, `${file} renders a <pre> without a copy button; use CopyBlock`);
@@ -382,6 +382,37 @@ await test("swarm-ui: every prompt, command and file block has a copy button", a
   }
   const protocol = await readFile(resolve(swarmDir, "protocol/page.tsx"), "utf8");
   assert.match(protocol, /text=\{data\.repoUrl \? `Repository: \$\{data\.repoUrl\}\\n\$\{prompt\.prompt\}` : prompt\.prompt\}/, "copies the prompt with its Repository: line");
+});
+
+await test("swarm-ui: operational prompts use installed skills and project configuration", async () => {
+  const { buildSkillPrompts } = await import(pathToFileURL(resolve(
+    root, "registry/rallypoint/swarm-ui/app/swarm/_lib/protocol.ts",
+  )).href);
+  const roles = {
+    agent: "next",
+    conductor: "status",
+    strategist: "brief",
+    steward: "metrics",
+    genesis: "doctor",
+  };
+  const path = (role) => `.rallypoint/swarm/skills/swarm-${role}.md`;
+  const installed = Object.keys(roles).map(path);
+  const targets = [{ id: "api", name: "API" }, { id: "web", name: "Web" }];
+  const prompts = buildSkillPrompts("fixture/project", "trunk", installed, targets);
+  assert.equal(prompts.length, 7);
+  for (const prompt of prompts) {
+    const target = targets.find(({ id }) => prompt.id === `agent-${id}`);
+    const role = target ? "agent" : prompt.id;
+    assert.match(prompt.text, /^Repository: fixture\/project\nDefault branch: trunk\n/);
+    assert.ok(prompt.text.includes(path(role)));
+    assert.ok(prompt.text.includes(`swarm.mjs ${roles[role]}${target ? ` ${target.id}` : ""}`));
+    assert.match(prompt.text, /progress/i);
+    assert.match(prompt.text, /retro/i);
+  }
+  assert.deepEqual(
+    buildSkillPrompts("fixture/project", "trunk", [path("steward")], targets).map(({ id }) => id),
+    ["steward"],
+  );
 });
 
 // The message board's grouping and filters live in a type-only TypeScript

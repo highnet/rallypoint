@@ -38,6 +38,12 @@ jobs:
       - name: ESLint and tsc
         run: npm test
 
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Swarm Skills browser tests
+        run: npm run swarm:test:browser
+
   cli-swarm:
     name: CLI and Swarm (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

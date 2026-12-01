@@ -8,14 +8,26 @@ dispatched finishes its one job.
 
 There are three layers, and only the middle one writes:
 
-1. **Conductor** (you): surveys, leases, starts sessions.
-2. **Role session**: one role on one target, then it ends.
+1. **Conductor** (you): surveys, leases, spawns role subagents.
+2. **Role subagent**: one fresh subagent, one role on one target, then it ends.
 3. **Subagents**: research, prototypes and second reads inside one role.
 
-## Runtime setup
+## Dispatch mode: subagents by default
 
-Choose one runtime for the run. Each runtime starts one separate role
-session and uses the same lease, slot, budget and retro checks below.
+The conductor and the orchestrator **spawn subagents, not sessions**. Every
+dispatch is a fresh role subagent started from the conductor's own client
+(Claude Code's Agent tool, Codex's subagent tool, Copilot's agent tool),
+following "Role subagent mode" below. Never create a new Claude Code,
+Claude Cloud or Codex Cloud session, task or process for a role unless the
+operator explicitly asks for a separate-session runtime in this run, or the
+client has no way to spawn a subagent with access to the same checkout. In
+that case, say so and use one of the runtimes below.
+
+## Separate-session runtimes (operator opt-in only)
+
+Use these only when the operator explicitly chooses one. Each runtime starts
+one separate role session and uses the same lease, slot, budget and retro
+checks below.
 
 - **Claude Code local**. Sign in with `claude auth login` and run
   `swarm doctor --runtime claude-local`. Dispatch with
@@ -39,9 +51,9 @@ session and uses the same lease, slot, budget and retro checks below.
 
 ## Role subagent mode
 
-Use this mode when the operator explicitly chooses role subagents and the
-client can spawn a fresh context with access to the same checkout and session
-file. Start a separate conductor session that has not authored the work.
+This is the default dispatch mode. Use it whenever the client can spawn a
+fresh context with access to the same checkout and session file. The
+conductor must not have authored the work it dispatches.
 The conductor surveys, dispatches, waits and verifies. It never edits code,
 claims an issue, opens a PR or records a verdict.
 
@@ -144,8 +156,10 @@ from the live view and preserves its history.
    `node .rallypoint/scripts/improvement.mjs status` exits `0`.
 
    Escalate an unreadable source and pause the affected work as described in step 7.
-5. Start **one separate session per dispatch** using the selected runtime.
-   For client role subagents, follow the registration and heartbeat steps above.
+5. Spawn **one fresh role subagent per dispatch**, following the
+   registration and heartbeat steps in "Role subagent mode". Only when the
+   operator opted into a separate-session runtime, start one separate session
+   per dispatch with that runtime instead.
    When `RALLYPOINT_CODEX_CLOUD_ENV` is set and no runtime was selected,
    `swarm dispatch` defaults to Codex Cloud. Local commands stream in the
    foreground and report the role process's exit code. Dispatch exits with
@@ -181,7 +195,8 @@ later when nothing waits.
 
 ## Never
 
-- Never run a role inside the conductor session.
+- Never run a role inside the conductor's own context; spawn a subagent.
+- Never start a separate session for a role unless the operator explicitly opted into a separate-session runtime.
 - Never dispatch two sessions onto the same pull request.
 - Never raise concurrency or budget on your own.
 - Never touch `RALLYPOINT_SWARM_SECRET` beyond passing the environment on.

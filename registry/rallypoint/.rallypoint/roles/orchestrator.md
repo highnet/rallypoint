@@ -247,13 +247,23 @@ at best and degrades the sessions already running at worst. This is advisory the
 same way every other recommendation here is: read the signal, size accordingly,
 state the reasoning in one line like any other.
 
+## Sessions are subagents
+
+Every "session" this role recommends is dispatched as a **fresh role
+subagent** spawned by the conductor (or the operator's client), following
+"Role subagent mode" in `.rallypoint/swarm/skills/swarm-conductor.md`. Do
+not recommend creating separate Claude Code, Claude Cloud or Codex Cloud
+sessions or tasks unless the operator has explicitly opted into a
+separate-session runtime for this run. Phrase each recommendation as a
+number of role subagents per role.
+
 ## Constraints (apply to every round)
 
 Improvement pull requests are sized like any other: a reviewer when unreviewed, a merger when approved.
 
 Do not claim an issue, edit product code, review a pull request, grant
 approval, merge, acquire or release or sweep a lease, or start a session
-yourself, in the first round or any follow-up round. This is a read-only, on-demand survey, not a continuously running
+or spawn a subagent yourself, in the first round or any follow-up round. This is a read-only, on-demand survey, not a continuously running
 role — it surveys, recommends, and stops, then does the same thing again once
 invoked for the next round. An operator confirms before every round's sessions
 start, including follow-up rounds; a recommendation from a prior round is

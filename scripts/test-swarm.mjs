@@ -261,6 +261,26 @@ await test("referee modes: review passes, checks need every command, score compa
   assert.equal(brokenBaseline.passed, false, "a baseline that cannot be measured is not beaten");
 });
 
+await test("referee failure tails keep both diagnostic streams", () => {
+  const resultFor = (run) => referee({
+    measure: { mode: "checks", checks: [{ name: "browser", command: "fixture" }] },
+    runCommand: () => ({ status: 1, durationMs: 1, stdout: "", stderr: "", ...run }),
+  });
+  const warnings = Array.from({ length: 20 }, (_, i) => `warning ${i + 1}`).join("\n");
+  const noisy = resultFor({ stdout: "browser assertion failed\n", stderr: warnings });
+  assert.equal(noisy.passed, false);
+  assert.equal(noisy.reason, "failed: browser");
+  assert.equal(noisy.details.checks[0].tail,
+    "stdout:\nbrowser assertion failed\nstderr:\nwarning 15\nwarning 16\nwarning 17\nwarning 18\nwarning 19\nwarning 20");
+  for (const stream of ["stdout", "stderr"]) {
+    const lines = Array.from({ length: 13 }, (_, i) => `diagnostic ${i + 1}`);
+    assert.equal(resultFor({ [stream]: lines.join("\n") }).details.checks[0].tail, lines.slice(1).join("\n"));
+  }
+  const passed = resultFor({ status: 0, stdout: "passed\n", stderr: "warning\n" });
+  assert.equal(passed.passed, true);
+  assert.equal(passed.details.checks[0].tail, "passed");
+});
+
 await test("measure validation", () => {
   assert.deepEqual(validateMeasure({ mode: "review" }), []);
   assert.equal(validateMeasure({ mode: "score" }).length, 1);
@@ -1595,9 +1615,10 @@ const perform = (prompt) => {
   run("retro", "--well", "Recorded through the runtime");
   console.log(session.id);
 };
+if (args[0] === "login" && process.env.CODEX_API_KEY) process.exit(1);
 if (args[0] === "--version" || args[0] === "login" || args.includes("--ephemeral")) {
   if (args.includes("--ephemeral") && process.env.FAKE_STALE_CODEX_LOGIN) {
-    console.error("401 Unauthorized");
+    console.error("HTTP 401 Unauthorized: token could not be refreshed (private diagnostic marker)");
     process.exit(1);
   }
   console.log("OK");
@@ -1629,7 +1650,7 @@ if (args[0] === "--version" || args[0] === "login" || args.includes("--ephemeral
       }
     }
     const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
-    const extraEnv = { [pathKey]: [dir, process.env[pathKey]].join(delimiter) };
+    const extraEnv = { [pathKey]: [dir, process.env[pathKey]].join(delimiter), CODEX_API_KEY: "", CODEX_ACCESS_TOKEN: "", OPENAI_FEDERATION_RULE_ID: "", OPENAI_IDENTITY_TOKEN_FILE: "" };
     const remote = resolve(dir, "remote.git");
     sh("git", "init", "--bare", remote);
     sh("git", "remote", "add", "origin", remote);
@@ -1646,11 +1667,21 @@ if (args[0] === "--version" || args[0] === "login" || args.includes("--ephemeral
       assert.equal(sh("git", "for-each-ref"), refsBefore);
       if (runtime === "codex-local") {
         const error = await rp(args, { expect: 1, extraEnv: { ...extraEnv, FAKE_STALE_CODEX_LOGIN: "1" } });
+        assert.match(error, /Codex authentication failed on a live request/);
         assert.match(error, /codex login --device-auth/);
+        assert.doesNotMatch(error, /private diagnostic marker/);
+        for (const [name, guidance] of [
+          ["OPENAI_FEDERATION_RULE_ID", /workload identity/],
+          ["CODEX_ACCESS_TOKEN", /Renew the access token/],
+        ]) {
+          const recovery = await rp(args, { expect: 1, extraEnv: { ...extraEnv, FAKE_STALE_CODEX_LOGIN: "1", [name]: "configured" } });
+          assert.match(recovery, guidance);
+        }
         assert.equal(writeCount(), before);
         assert.equal(sh("git", "for-each-ref"), refsBefore);
       }
-      const output = await rp(args, { extraEnv });
+      // An exec-scoped API key passes the live probe even though login status fails.
+      const output = await rp(args, { extraEnv: runtime === "codex-local" ? { ...extraEnv, CODEX_API_KEY: "fake-exec-only-api-key" } : extraEnv });
       const id = output.split(/\r?\n/)[0];
       const ret = JSON.parse(await rp(["swarm", "retros", "--session", id, "--limit", "1", "--json"]));
       assert.equal(ret.retros[0].role, "worker");

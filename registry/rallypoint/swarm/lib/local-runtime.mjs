@@ -39,7 +39,7 @@ export const runtimeCommand = (runtime, options) => {
 const installFix = ({ executable, packageName }) =>
   `${executable} CLI was not found on PATH. Install it with npm install -g ${packageName} and reopen your terminal.`;
 
-export const doctorRuntime = (runtime, { cwd, env = process.env, platform = process.platform } = {}) => {
+const checkRuntime = (runtime, { cwd, env = process.env, platform = process.platform, checkLogin = true } = {}) => {
   const spec = runtimes[["codex-cloud", "claude-cloud"].includes(runtime) ? runtime.replace("-cloud", "-local") : runtime];
   const [command, ...prefix] = runtimeCommand(runtime, { env, platform });
   const run = (...args) => spawnSync(command, [...prefix, ...args], {
@@ -48,6 +48,7 @@ export const doctorRuntime = (runtime, { cwd, env = process.env, platform = proc
   const version = run("--version");
   if (version.error?.code === "ENOENT") return { ok: false, detail: installFix(spec) };
   if (version.status !== 0) return { ok: false, detail: `${spec.executable} --version failed. Update or reinstall ${spec.packageName} and retry.` };
+  if (!checkLogin) return { ok: true };
   const auth = spec.executable === "codex" ? ["login", "status"] : ["auth", "status"];
   if (run(...auth).status !== 0) {
     const fix = spec.executable === "codex" ? "codex login" : "claude auth login";
@@ -56,9 +57,12 @@ export const doctorRuntime = (runtime, { cwd, env = process.env, platform = proc
   return { ok: true, detail: `${spec.executable} CLI is on PATH and reports an active login.` };
 };
 
-// Cached login status can succeed when the live credential cannot refresh.
+export const doctorRuntime = (runtime, options) => checkRuntime(runtime, options);
+
+// Cached status can pass with stale credentials, and exec can use an
+// invocation-scoped credential that login status does not check.
 export const probeCodexLocal = ({ cwd, env = process.env, platform = process.platform } = {}) => {
-  const doctor = doctorRuntime("codex-local", { cwd, env, platform });
+  const doctor = checkRuntime("codex-local", { cwd, env, platform, checkLogin: false });
   if (!doctor.ok) return doctor;
   const [command, ...prefix] = runtimeCommand("codex-local", { env, platform });
   const probe = spawnSync(command, [
@@ -68,13 +72,20 @@ export const probeCodexLocal = ({ cwd, env = process.env, platform = process.pla
     timeout: 30_000, maxBuffer: 1024 * 1024, shell: false,
   });
   if (probe.status === 0) return { ok: true, detail: "Codex completed a live request." };
-  const rejected = /(?:HTTP 401|401 Unauthorized|token could not be refreshed|please (?:try )?sign(?:ing)? in again)/i.test(probe.stderr ?? "");
-  return {
-    ok: false,
-    detail: rejected
-      ? "Codex rejected the cached login on a live request. Refresh it with codex login --device-auth."
-      : "Codex could not complete a live request. Check runtime availability before dispatching.",
-  };
+  const diagnostic = [probe.stderr, probe.stdout].join("\n");
+  const rejected = /(?:HTTP(?: status)? 401|401 Unauthorized|token could not be refreshed|please (?:try )?sign(?:ing)? in again|not logged in)/i.test(diagnostic);
+  if (!rejected) {
+    return { ok: false, detail: "Codex could not complete a live request. Check runtime availability before dispatching." };
+  }
+  let recovery = "Sign in again on the conductor host with codex login or codex login --device-auth.";
+  if (env.OPENAI_IDENTITY_TOKEN_FILE || env.OPENAI_FEDERATION_RULE_ID) {
+    recovery = "Check the workload identity configuration and renew the identity token.";
+  } else if (env.CODEX_API_KEY) {
+    recovery = "Check the configured API key and replace it in the conductor secret store if expired or revoked.";
+  } else if (env.CODEX_ACCESS_TOKEN) {
+    recovery = "Renew the access token provided to the conductor.";
+  }
+  return { ok: false, detail: `Codex authentication failed on a live request. ${recovery}` };
 };
 
 export const dispatchLocal = ({ runtime, cwd, prompt, maxWaitMs, stdout = "inherit", env = process.env, platform = process.platform }) =>

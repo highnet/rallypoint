@@ -112,6 +112,14 @@ Use the registered assignment and proceed directly to the role. Log progress
 to that session and finish with `swarm retro`. The conductor refreshes the
 session while the client reports that you are active.
 
+For hosted work on an assigned pull request, use a temporary clone in a
+writable directory if the dispatch checkout's Git metadata is read-only.
+Fetch the named pull request and its base there, and verify that the checked-out
+commit matches the assigned head before reviewing or measuring it. Keep using
+the same Swarm session, including the registered session path when supplied.
+If npm's default cache is read-only, set `npm_config_cache` to a writable
+temporary directory before invoking `swarm referee` so its setup inherits it.
+
 Never reuse another role's context. A fresh review subagent may record a verdict with declared lineage even when dispatched by the authoring worker. Other subagent GitHub writes follow the selected mode.
 
 ## 3. Work, and leave a trail

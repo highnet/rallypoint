@@ -261,6 +261,26 @@ await test("referee modes: review passes, checks need every command, score compa
   assert.equal(brokenBaseline.passed, false, "a baseline that cannot be measured is not beaten");
 });
 
+await test("referee failure tails keep both diagnostic streams", () => {
+  const resultFor = (run) => referee({
+    measure: { mode: "checks", checks: [{ name: "browser", command: "fixture" }] },
+    runCommand: () => ({ status: 1, durationMs: 1, stdout: "", stderr: "", ...run }),
+  });
+  const warnings = Array.from({ length: 20 }, (_, i) => `warning ${i + 1}`).join("\n");
+  const noisy = resultFor({ stdout: "browser assertion failed\n", stderr: warnings });
+  assert.equal(noisy.passed, false);
+  assert.equal(noisy.reason, "failed: browser");
+  assert.equal(noisy.details.checks[0].tail,
+    "stdout:\nbrowser assertion failed\nstderr:\nwarning 15\nwarning 16\nwarning 17\nwarning 18\nwarning 19\nwarning 20");
+  for (const stream of ["stdout", "stderr"]) {
+    const lines = Array.from({ length: 13 }, (_, i) => `diagnostic ${i + 1}`);
+    assert.equal(resultFor({ [stream]: lines.join("\n") }).details.checks[0].tail, lines.slice(1).join("\n"));
+  }
+  const passed = resultFor({ status: 0, stdout: "passed\n", stderr: "warning\n" });
+  assert.equal(passed.passed, true);
+  assert.equal(passed.details.checks[0].tail, "passed");
+});
+
 await test("measure validation", () => {
   assert.deepEqual(validateMeasure({ mode: "review" }), []);
   assert.equal(validateMeasure({ mode: "score" }).length, 1);

@@ -126,7 +126,7 @@ export const referee = ({ measure, runCommand, cwd, baselineCwd = null, requireB
         passed: run.status === 0,
         exitCode: run.status,
         durationMs: run.durationMs,
-        tail: tail(run.status === 0 ? run.stdout : `${run.stdout}\n${run.stderr}`),
+        tail: run.status === 0 ? tail(run.stdout) : failureTail(run),
       };
     });
     const failed = checks.filter((check) => !check.passed).map((check) => check.name);
@@ -184,3 +184,11 @@ export const referee = ({ measure, runCommand, cwd, baselineCwd = null, requireB
 };
 
 const tail = (text, lines = 12) => String(text ?? "").trimEnd().split(/\r?\n/).slice(-lines).join("\n");
+
+// Keep both streams when both report: a noisy stderr must not hide the
+// failing assertion on stdout.
+const failureTail = ({ stdout, stderr }) => {
+  if (!stdout?.trim()) return tail(stderr);
+  if (!stderr?.trim()) return tail(stdout);
+  return `stdout:\n${tail(stdout, 6)}\nstderr:\n${tail(stderr, 6)}`;
+};

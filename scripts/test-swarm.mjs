@@ -1630,7 +1630,7 @@ if (args[0] === "--version" || args[0] === "login" || args.includes("--ephemeral
       }
     }
     const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
-    const extraEnv = { [pathKey]: [dir, process.env[pathKey]].join(delimiter), CODEX_API_KEY: "", OPENAI_IDENTITY_TOKEN_FILE: "", OPENAI_WORKLOAD_IDENTITY_PROVIDER_ID: "" };
+    const extraEnv = { [pathKey]: [dir, process.env[pathKey]].join(delimiter), CODEX_API_KEY: "", CODEX_ACCESS_TOKEN: "", OPENAI_FEDERATION_RULE_ID: "", OPENAI_IDENTITY_TOKEN_FILE: "" };
     const remote = resolve(dir, "remote.git");
     sh("git", "init", "--bare", remote);
     sh("git", "remote", "add", "origin", remote);
@@ -1650,6 +1650,13 @@ if (args[0] === "--version" || args[0] === "login" || args.includes("--ephemeral
         assert.match(error, /Codex authentication failed on a live request/);
         assert.match(error, /codex login --device-auth/);
         assert.doesNotMatch(error, /private diagnostic marker/);
+        for (const [name, guidance] of [
+          ["OPENAI_FEDERATION_RULE_ID", /workload identity/],
+          ["CODEX_ACCESS_TOKEN", /Renew the access token/],
+        ]) {
+          const recovery = await rp(args, { expect: 1, extraEnv: { ...extraEnv, FAKE_STALE_CODEX_LOGIN: "1", [name]: "configured" } });
+          assert.match(recovery, guidance);
+        }
         assert.equal(writeCount(), before);
         assert.equal(sh("git", "for-each-ref"), refsBefore);
       }

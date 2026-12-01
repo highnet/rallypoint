@@ -78,10 +78,12 @@ export const probeCodexLocal = ({ cwd, env = process.env, platform = process.pla
     return { ok: false, detail: "Codex could not complete a live request. Check runtime availability before dispatching." };
   }
   let recovery = "Sign in again on the conductor host with codex login or codex login --device-auth.";
-  if (env.OPENAI_IDENTITY_TOKEN_FILE || env.OPENAI_WORKLOAD_IDENTITY_PROVIDER_ID) {
+  if (env.OPENAI_IDENTITY_TOKEN_FILE || env.OPENAI_FEDERATION_RULE_ID) {
     recovery = "Check the workload identity configuration and renew the identity token.";
   } else if (env.CODEX_API_KEY) {
     recovery = "Check the configured API key and replace it in the conductor secret store if expired or revoked.";
+  } else if (env.CODEX_ACCESS_TOKEN) {
+    recovery = "Renew the access token provided to the conductor.";
   }
   return { ok: false, detail: `Codex authentication failed on a live request. ${recovery}` };
 };

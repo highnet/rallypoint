@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/highnet/rallypoint/compare/rallypoint-v0.17.0...rallypoint-v0.17.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **swarm:** port downstream Codex auth, referee and checkout fixes ([#146](https://github.com/highnet/rallypoint/issues/146)) ([f9c995d](https://github.com/highnet/rallypoint/commit/f9c995d97484f69d52d2041cd633770023da82b1))
+
 ## [0.17.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.16.2...rallypoint-v0.17.0) (2026-12-01)
 
 

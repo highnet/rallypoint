@@ -189,16 +189,38 @@ role is never submitted twice.
 
 ### Codex local
 
-Install the Codex CLI, run `codex login`, and run
-`npx rallypoint swarm doctor --runtime codex-local`. Read
+Install the Codex CLI and configure authentication under the OS account that
+runs the conductor. For ChatGPT sign-in, run `codex login` once. For a headless
+host, use `codex login --device-auth` when device sign-in is enabled. Keep the
+same writable Codex home and credential store across conductor restarts.
+Codex refreshes ChatGPT credentials during use and saves them through the
+configured store. Use a persistent OS keyring or a private file store outside
+the checkout. Recreating the store loses the saved login, and restoring an old
+copy can discard newer credentials.
+
+For unattended operation, provision an OpenAI project API key through the
+conductor's secret manager if your policy allows API billing and API-key auth.
+Scope `CODEX_API_KEY` to the Codex invocations from the trusted conductor
+process. Launch each conductor under the same service configuration. Managed
+workspaces can also use [workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation)
+when configured by an admin. Keep credentials, auth caches, and one-time
+device codes out of repository files and diagnostics.
+[Codex authentication](https://developers.openai.com/codex/auth) ·
+[Non-interactive authentication](https://developers.openai.com/codex/noninteractive#authenticate-in-automation)
+
+Verify reuse by running `npx rallypoint swarm doctor --runtime codex-local`
+from two separately started conductor sessions on the same host with the
+same service account and authentication configuration. Both should report
+a successful live request while authorization remains valid. Structured
+local dispatch repeats this live check before acquiring a role lease.
+A successful `codex login status` only shows the CLI found a credential.
+If a live request rejects authorization, renew the configured credential
+on the conductor host and rerun doctor before resuming dispatch.
+
+Use `swarm dispatch --runtime codex-local --prompt "<role prompt>"` to run a
+foreground `codex exec` process from the repository root with Codex's
+workspace-write sandbox and network access for GitHub and Swarm memory. Read
 `.rallypoint/swarm/skills/swarm-conductor.md` in the conductor session.
-Use `swarm dispatch --runtime codex-local --prompt "<role prompt>"` to run
-one foreground `codex exec` process from the repository root. The launcher
-uses Codex's workspace-write sandbox and enables network access for GitHub
-and Swarm memory. Doctor and structured local dispatch make a live, ephemeral
-Codex request before acquiring a role lease. If Codex rejects a cached login,
-run `codex login --device-auth` on the conductor host and retry doctor. Unattended
-operation needs a valid credential supported by the installed Codex CLI.
 
 Both local runtimes inherit your environment, use an isolated session file, and
 stream output. The command reports the role process's exit code and returns `0`

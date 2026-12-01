@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.16.2...rallypoint-v0.17.0) (2026-12-01)
+
+
+### Features
+
+* **swarm:** conductor and orchestrator dispatch role subagents by default ([#145](https://github.com/highnet/rallypoint/issues/145)) ([96abcbc](https://github.com/highnet/rallypoint/commit/96abcbc3b159b51ca7ea07fc1b990f2ecce908d7))
+
+
+### Bug Fixes
+
+* **swarm-ui:** separate repository skills from protocol ([#143](https://github.com/highnet/rallypoint/issues/143)) ([bd803a4](https://github.com/highnet/rallypoint/commit/bd803a462afc9bd600e3bdd66c0fb948208b1c1e))
+
 ## [0.16.2](https://github.com/highnet/rallypoint/compare/rallypoint-v0.16.1...rallypoint-v0.16.2) (2026-11-30)
 
 

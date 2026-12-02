@@ -1060,7 +1060,7 @@ await test("Skills: an empty folder and a refused read are told apart", async ()
 // ---------------------------------------------------------------------------
 
 const SECRET = "correct-horse-battery-staple";
-const db = { swarm_sessions: [], swarm_progress: [], swarm_retros: [], swarm_messages: [], swarm_results: [], swarm_versions: [], swarm_buried: [], swarm_concepts: [], swarm_concept_trials: [], swarm_protocol_changes: [], swarm_settings: [] };
+const db = { swarm_sessions: [], swarm_progress: [], swarm_retros: [], swarm_messages: [], swarm_results: [], swarm_versions: [], swarm_buried: [], swarm_concepts: [], swarm_concept_trials: [], swarm_protocol_changes: [], swarm_news: [], swarm_settings: [] };
 // ---------------------------------------------------------------------------
 // realtime SQL: static checks, plus an opt-in run against a real Postgres
 // ---------------------------------------------------------------------------
@@ -1589,6 +1589,14 @@ process.stdin.on("end", () => {
     assert.equal(db.swarm_buried.at(-1).numbers.mode, "checks");
     await rp(["swarm", "ship", "--version", "v0.1", "--target", "web", "--pr", "21"]);
     assert.equal(db.swarm_versions.at(-1).version, "v0.1");
+    // News is tied to a shipped version: an unrecorded one is refused.
+    await rp(["swarm", "news", "--version", "v9.9", "--target", "web", "--milestone", "first", "--headline", "Nope", "--dek", "d", "--body", "b"], { expect: 2 });
+    await rp(["swarm", "news", "--version", "v0.1", "--target", "web", "--milestone", "hype", "--headline", "Nope", "--dek", "d", "--body", "b"], { expect: 2 });
+    await rp(["swarm", "news", "--version", "v0.1", "--target", "web", "--milestone", "first", "--headline", "The web app ships its first version", "--dek", "Two checks pass.", "--body", "## What happened\n\nIt shipped."]);
+    assert.equal(db.swarm_news.length, 1);
+    assert.equal(db.swarm_news[0].pr, 21, "the story takes the pull request from the shipped version");
+    assert.equal(db.swarm_news[0].milestone, "first");
+    assert.match(await rp(["swarm", "news"]), /The web app ships its first version/);
     await rp(["swarm", "retro", "--well", "clear issue", "--friction", "slow build", "--suggest", "cache deps"]);
     assert.equal(db.swarm_sessions[0].status, "ended");
     assert.equal(db.swarm_retros.at(-1).role, "worker");

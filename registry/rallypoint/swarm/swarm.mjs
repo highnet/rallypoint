@@ -271,6 +271,10 @@ ${strong("A session")}
                                  read recorded referee results, newest first
   bury --idea "…" --reason "…" [--lesson "…"] [--concept id] [--target t] [--issue n] [--pr n]
   ship --version v… [--target t] [--pr n] [--sha s] [--score n] [--notes "…"]
+  news --version v… --milestone first|record|goal|comeback|other --headline "…" --dek "…"
+       (--body "…" | --body-file <path>) [--target t]
+                                 publish a story about a shipped milestone (no
+                                 --headline: list recent stories)
   retro --well "…" --friction "…" --suggest "…"   ends the session
 
 ${strong("Planning and learning")}
@@ -1138,6 +1142,54 @@ commands.ship = async () => {
   });
   if (session?.id) await touch(session);
   out({ version: row }, `${green("shipped")} ${row.target ? `${row.target} ` : ""}${version}${score !== null ? muted(` · ${score}`) : ""}`);
+  return EXIT.OK;
+};
+
+/** What a story can be about. Every one is tied to a version `swarm ship` recorded. */
+const NEWS_MILESTONES = ["first", "record", "goal", "comeback", "other"];
+const NEWS_MAX_WORDS = 400;
+
+commands.news = async () => {
+  const session = readSession();
+  const headline = option("headline");
+  if (!headline) {
+    const rows = await memory.select("swarm_news", { order: "created_at.desc", limit: Number(option("limit") ?? 10) });
+    out({ news: rows }, rows.length
+      ? rows.map((n) => `${muted(`#${n.id} ${ago(n.created_at)}`)} ${n.target ? `${n.target} ` : ""}${n.version} ${muted(n.milestone)}\n  ${strong(n.headline)}`).join("\n")
+      : muted("no stories yet"));
+    return EXIT.OK;
+  }
+  const usage = 'usage: swarm news --version v… --milestone first|record|goal|comeback|other --headline "…" --dek "…" (--body "…" | --body-file <path>) [--target t]';
+  const version = option("version");
+  const milestone = option("milestone");
+  const dek = option("dek");
+  const bodyFile = option("body-file");
+  const body = (bodyFile ? readFileSync(resolve(cwd, bodyFile), "utf8") : option("body") ?? "").trim();
+  if (!version || !milestone || !dek || !body) throw new UsageError(usage);
+  if (!NEWS_MILESTONES.includes(milestone)) throw new UsageError(`--milestone must be one of ${NEWS_MILESTONES.join(", ")}`);
+  if (headline.length > 140) throw new UsageError("--headline must be one sentence of at most 140 characters");
+  const words = body.split(/\s+/).filter(Boolean).length;
+  if (words > NEWS_MAX_WORDS) throw new UsageError(`the story is ${words} words; keep it under ${NEWS_MAX_WORDS}`);
+  const target = option("target") ?? session?.target ?? null;
+  // Played, not claimed: a story is about a version the merger already recorded.
+  const filters = { version: `eq.${version}` };
+  if (target) filters.target = `eq.${target}`;
+  const [shipped] = await memory.select("swarm_versions", { order: "created_at.desc", limit: 1, filters });
+  if (!shipped) {
+    throw new UsageError(`no shipped version ${version}${target ? ` on ${target}` : ""}: record it with swarm ship first`);
+  }
+  const row = await memory.insert("swarm_news", {
+    target: shipped.target ?? target,
+    version: shipped.version,
+    milestone,
+    headline,
+    dek,
+    body,
+    score: shipped.score ?? null,
+    pr: shipped.pr ?? null,
+  });
+  if (session?.id) await touch(session);
+  out({ news: row }, `${green("published")} #${row.id} ${muted(headline)}`);
   return EXIT.OK;
 };
 

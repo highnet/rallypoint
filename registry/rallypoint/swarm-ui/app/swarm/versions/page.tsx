@@ -75,7 +75,7 @@ export default async function VersionsPage() {
         </table>
       )}
       </Section>
-      <p><NextLink href="/swarm/news">Read release updates</NextLink></p>
+      <p><NextLink href="/swarm/news">Read the stories behind the milestones</NextLink></p>
     </>
   );
 }

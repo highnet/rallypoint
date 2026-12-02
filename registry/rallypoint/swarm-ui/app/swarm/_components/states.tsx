@@ -119,8 +119,8 @@ export function QueryErrors({ errors }: { errors: ReadError[] }) {
   );
 }
 
-/** Inline markup used by `_lib/guidance.ts`: `code`, **strong**, [label](https://…). */
-function Inline({ text }: { text: string }) {
+/** Inline markup used by `_lib/guidance.ts` and news stories: `code`, **strong**, [label](https://…). */
+export function Inline({ text }: { text: string }) {
   const parts: ReactNode[] = [];
   const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
   let last = 0;

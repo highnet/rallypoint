@@ -134,6 +134,20 @@ export type VersionRow = {
   created_at: string;
 };
 
+/** `swarm_news`: stories the merger wrote about a shipped milestone. */
+export type NewsRow = {
+  id: number;
+  target: string | null;
+  version: string;
+  milestone: "first" | "record" | "goal" | "comeback" | "other";
+  headline: string;
+  dek: string;
+  body: string;
+  score: number | null;
+  pr: number | null;
+  created_at: string;
+};
+
 /** `swarm_buried` */
 export type BuriedRow = {
   id: number;
@@ -209,6 +223,7 @@ export type SwarmTables = {
   swarm_results: ResultRow;
   swarm_versions: VersionRow;
   swarm_buried: BuriedRow;
+  swarm_news: NewsRow;
   swarm_concepts: ConceptRow;
   swarm_concept_trials: ConceptTrialRow;
   swarm_protocol_changes: ProtocolChangeRow;

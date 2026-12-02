@@ -45,6 +45,7 @@ import type {
   GoalSetting,
   MessageRow,
   MetricsRow,
+  NewsRow,
   ProgressRow,
   ProtocolChangeRow,
   ResultRow,
@@ -270,32 +271,29 @@ export async function getWorkingCount(): Promise<number | null> {
 
 /* ───────────────────────── News ───────────────────────── */
 
-export type NewsItem =
-  | { kind: "version"; at: string; row: VersionRow }
-  | { kind: "buried"; at: string; row: BuriedRow }
-  | { kind: "protocol"; at: string; row: ProtocolChangeRow }
-  | { kind: "merged"; at: string; item: GithubItem };
-
-export async function getNews(kind?: NewsItem["kind"]): Promise<{ items: NewsItem[]; github: GithubState; errors: Errors }> {
+/**
+ * News is written by the swarm itself: after `swarm ship`, the merger
+ * publishes a story with `swarm news` when the version is a milestone.
+ * Nothing else appears here; versions, buried ideas and merged pull requests
+ * keep their own pages.
+ */
+export async function getNews(target?: string): Promise<{ stories: NewsRow[]; errors: Errors }> {
   const errors: Errors = [];
-  const [versions, buried, changes, github] = await Promise.all([
-    selectRows("swarm_versions", { order: "created_at.desc", limit: 20 }),
-    selectRows("swarm_buried", { order: "created_at.desc", limit: 20 }),
-    selectRows("swarm_protocol_changes", { order: "created_at.desc", limit: 20 }),
-    getGithubItems(),
+  const filters = target ? { target: `eq.${target}` } : undefined;
+  const stories = take(await selectRows("swarm_news", { filters, order: "created_at.desc,id.desc", limit: 100 }), [], errors);
+  return { stories, errors };
+}
+
+/** One story and the three published just before or after it, for "More news". */
+export async function getStory(id: number): Promise<{ story: NewsRow | null; more: NewsRow[]; errors: Errors }> {
+  const errors: Errors = [];
+  const [story, recent] = await Promise.all([
+    selectRows("swarm_news", { filters: { id: `eq.${id}` }, limit: 1 }),
+    selectRows("swarm_news", { order: "created_at.desc,id.desc", limit: 4 }),
   ]);
-  const items: NewsItem[] = [
-    ...take(versions, [], errors).map((row): NewsItem => ({ kind: "version", at: row.created_at, row })),
-    ...take(buried, [], errors).map((row): NewsItem => ({ kind: "buried", at: row.created_at, row })),
-    ...take(changes, [], errors).map((row): NewsItem => ({ kind: "protocol", at: row.created_at, row })),
-  ];
-  if (github.ok) {
-    for (const item of github.items) {
-      if (item.isPullRequest && item.mergedAt) items.push({ kind: "merged", at: item.mergedAt, item });
-    }
-  }
-  items.sort((a, b) => b.at.localeCompare(a.at));
-  return { items: (kind ? items.filter((item) => item.kind === kind) : items).slice(0, 40), github, errors };
+  const found = first(story, errors);
+  const more = take(recent, [], errors).filter((row) => row.id !== id).slice(0, 3);
+  return { story: found, more, errors };
 }
 
 /* ───────────────────────── Targets ───────────────────────── */

@@ -477,6 +477,10 @@
           "target": "app/swarm/_components/states.tsx"
         },
         {
+          "source": "swarm-ui/app/swarm/_components/story.tsx",
+          "target": "app/swarm/_components/story.tsx"
+        },
+        {
           "source": "swarm-ui/app/swarm/_components/learn.tsx",
           "target": "app/swarm/_components/learn.tsx"
         },
@@ -657,6 +661,14 @@
           "target": "app/swarm/news/page.tsx"
         },
         {
+          "source": "swarm-ui/app/swarm/news/[id]/loading.tsx",
+          "target": "app/swarm/news/[id]/loading.tsx"
+        },
+        {
+          "source": "swarm-ui/app/swarm/news/[id]/page.tsx",
+          "target": "app/swarm/news/[id]/page.tsx"
+        },
+        {
           "source": "swarm-ui/app/swarm/not-found.tsx",
           "target": "app/swarm/not-found.tsx"
         },
@@ -829,6 +841,10 @@
         {
           "source": "swarm-ui/app/swarm/_components/states.tsx",
           "target": "swarm-ui/app/swarm/_components/states.tsx"
+        },
+        {
+          "source": "swarm-ui/app/swarm/_components/story.tsx",
+          "target": "swarm-ui/app/swarm/_components/story.tsx"
         },
         {
           "source": "swarm-ui/app/swarm/_components/learn.tsx",
@@ -1009,6 +1025,14 @@
         {
           "source": "swarm-ui/app/swarm/news/page.tsx",
           "target": "swarm-ui/app/swarm/news/page.tsx"
+        },
+        {
+          "source": "swarm-ui/app/swarm/news/[id]/loading.tsx",
+          "target": "swarm-ui/app/swarm/news/[id]/loading.tsx"
+        },
+        {
+          "source": "swarm-ui/app/swarm/news/[id]/page.tsx",
+          "target": "swarm-ui/app/swarm/news/[id]/page.tsx"
         },
         {
           "source": "swarm-ui/app/swarm/not-found.tsx",

@@ -31,10 +31,12 @@ export function StoryBody({ text }: { text: string }) {
   chunks.forEach((chunk, index) => {
     const lines = chunk.split("\n").filter((line) => line.trim() !== "");
     if (lines.length === 0) return;
-    const heading = /^(#{2,3})\s+(.*)$/.exec(lines[0]);
+    const heading = /^(#{2,3})\s+(.*)$/.exec(lines[0] ?? "");
+    const level = heading?.[1]?.length === 2 ? "h2" : "h3";
+    const title = heading?.[2] ?? "";
     if (heading && lines.length === 1) {
-      const Tag = heading[1].length === 2 ? "h2" : "h3";
-      blocks.push(<Tag key={index}><Inline text={heading[2]} /></Tag>);
+      const Tag = level;
+      blocks.push(<Tag key={index}><Inline text={title} /></Tag>);
       return;
     }
     if (lines.every((line) => /^\s*[-*]\s+/.test(line))) {
@@ -48,8 +50,8 @@ export function StoryBody({ text }: { text: string }) {
       return;
     }
     if (heading) {
-      const Tag = heading[1].length === 2 ? "h2" : "h3";
-      blocks.push(<Tag key={`${index}-h`}><Inline text={heading[2]} /></Tag>);
+      const Tag = level;
+      blocks.push(<Tag key={`${index}-h`}><Inline text={title} /></Tag>);
       blocks.push(<p key={index}><Inline text={lines.slice(1).join(" ")} /></p>);
       return;
     }

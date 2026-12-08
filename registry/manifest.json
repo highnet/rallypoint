@@ -224,6 +224,14 @@
           "target": ".rallypoint/scripts/lib/request.mjs"
         },
         {
+          "source": ".rallypoint/scripts/lib/reservation-spec.mjs",
+          "target": ".rallypoint/scripts/lib/reservation-spec.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/lib/reserve.mjs",
+          "target": ".rallypoint/scripts/lib/reserve.mjs"
+        },
+        {
           "source": ".rallypoint/scripts/lib/review-exit-codes.mjs",
           "target": ".rallypoint/scripts/lib/review-exit-codes.mjs"
         },
@@ -259,6 +267,11 @@
         {
           "source": ".rallypoint/scripts/review.mjs",
           "target": ".rallypoint/scripts/review.mjs",
+          "executable": true
+        },
+        {
+          "source": ".rallypoint/scripts/reserve.mjs",
+          "target": ".rallypoint/scripts/reserve.mjs",
           "executable": true
         },
         {

@@ -28,11 +28,22 @@ jobs:
     if: github.event_name != 'issues'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+      issues: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Before the released-ref sweep, so anything it releases is gone today.
+      # A reservation it cannot judge is left alone and must not stop the rest.
+      - name: Reclaim ordered-identifier reservations whose claim is gone
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .rallypoint/scripts/reserve.mjs --sweep
       - name: Delete released coordination refs and merged agent branches
         env:
           GH_TOKEN: ${{ github.token }}

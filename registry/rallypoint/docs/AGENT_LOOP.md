@@ -27,13 +27,13 @@ table below, so no caller can mistake an absent prerequisite for a real verdict.
 gh auth login
 ```
 
-Claims and leases are git refs. A Claude Code cloud session's proxy also refuses
-GitHub's git-data writes (`git/refs`, `git/commits`), so there — or from the first
-such refusal anywhere — `lib/git-data.mjs` writes them with `git push` instead,
-keeping a create atomic (`--force-with-lease`). Those sessions cannot delete refs
-either: releasing a claim or lease moves it onto a `rallypoint: released` marker
-commit, which every read treats as absent, and an agent branch's delete after a
-merge is refused. `.rallypoint/scripts/sweep-released.mjs`, run daily by
+Claims, leases, and reservations are git refs. A Claude Code cloud session's
+proxy also refuses GitHub's git-data writes (`git/refs`, `git/commits`), so
+there — or from the first such refusal anywhere — `lib/git-data.mjs` writes them
+with `git push` instead, keeping a create atomic (`--force-with-lease`). Those
+sessions cannot delete refs either: releasing a claim, lease, or reservation
+moves it onto a `rallypoint: released` marker commit, which every read treats as
+absent, and an agent branch's delete after a merge is refused. `.rallypoint/scripts/sweep-released.mjs`, run daily by
 `.github/workflows/rallypoint-sweep.yml`, deletes both for good.
 `RALLYPOINT_GIT_DATA=push|api` pins the choice.
 
@@ -152,6 +152,50 @@ lineage. Ordinary workers omit it.
 remote, pointing at the integration branch tip, so the claim is visible to a
 janitor on any host from its first minute. Check that branch out rather than
 inventing a name.
+
+### Reserving ordered identifiers
+
+Some files carry an identifier whose order matters — a database migration
+version is the usual one. Parallel workers each choosing "the next version" from
+the same integration branch choose the same one, and the clash only surfaces
+once every pull request is open. Declare such identifiers in
+`.rallypoint/config.json` and reserve them instead of inventing them:
+
+```json
+"reservations": [
+  { "name": "migration", "glob": "supabase/migrations/*.sql", "pattern": "^(\\d{14})_" }
+]
+```
+
+`glob` selects the files (wildcards in the last segment only); `pattern` is
+matched against each file's basename and its first capture group, all digits,
+is the value. `initial` (digits, optional) is handed out when nothing carries a
+value yet.
+
+```bash
+node .rallypoint/scripts/reserve.mjs --issue <N> --kind migration --agent-id <your-id>
+```
+
+It prints `RESERVED_VALUE`: one above the highest value on the integration
+branch, in any open pull request's files, and among existing reservations. The
+reservation is the ref `refs/heads/rallypoint-reservations/<kind>/<value>`
+(`reservationRefPrefix`), created atomically like a claim, so two workers
+reserving at once get distinct values. It is only made under a live claim, and
+it is released with that claim — by `release-claim.mjs`, `cleanup.mjs`, and
+`close-referenced-issues.mjs` — or by `reserve.mjs --release --issue <N>`.
+`reserve.mjs --sweep` (part of `janitor-pass.mjs`) reclaims one whose claim is
+gone, whose issue closed, or whose value has landed. `reserve.mjs --next --kind
+<name>` prints the next free value without reserving it, for a CI check that
+wants to name it in its error.
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Reserved (or released, swept, or printed) |
+| `1` | Usage error, or a kind that is not configured |
+| `2` | The issue holds no claim to reserve under |
+| `3` | A listing could not be established, so nothing was reserved or swept |
+| `4` | A commit or ref could not be written or deleted |
+| `5` | Every value tried was taken while this ran; try again |
 
 ### Releasing a claim
 
@@ -364,7 +408,8 @@ node .rallypoint/scripts/janitor-pass.mjs --agent-id <id> [--dry-run]
 ```
 
 It surveys, releases claims the evidence says are over, cleans closed-issue
-reservations, clears stale status labels, and sweeps expired leases — reporting
+reservations, clears stale status labels, sweeps orphaned ordered-identifier
+reservations, and sweeps expired leases — reporting
 each step's exit code so a partial pass cannot be mistaken for a clean one.
 
 The read-only survey behind it stands alone, and mutates nothing:

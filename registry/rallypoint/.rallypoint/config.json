@@ -4,10 +4,12 @@
   "branchPrefix": "agent/",
   "claimRefPrefix": "rallypoint-claims/issue-",
   "sessionRefPrefix": "rallypoint-sessions/",
+  "reservationRefPrefix": "rallypoint-reservations/",
   "sharedIdentity": "",
   "staleClaimHours": 3,
   "stalePullRequestHours": 24,
   "maxOpenPullRequests": 15,
+  "reservations": [],
   "labels": {
     "claimed": "status:claimed",
     "blocked": "status:blocked",

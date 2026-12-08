@@ -67,7 +67,7 @@ It fetches both, builds their merge in a throwaway worktree, runs the adopter's 
 
 **Behind is not a reason to rebase or to ask for re-review.** A pull request that is behind the integration branch, merges cleanly, and passes combined is merged as it is: the approve is bound to the head SHA, and that exact head is what merges. Do not update the branch first — that moves the head, invalidates the verdict, and proves nothing this check did not. (Only where branch protection itself requires an up-to-date branch will the merge be refused; then update by merging the integration branch in, which carries the approve forward as `10`, and run the check again.)
 
-**A refusal is not yours to fix and not a verdict.** The check never touches `review:approved` and never records a review, so a pull request carrying both `review:approved` and `status:changes-requested` means exactly this: the approve stands, the combination does not. It is the fixer's until the fixer pushes and runs `integration-check.mjs --pr <N> --clear-hand-off`. Do not strip the approval, do not push to the branch, and do not merge around the refusal.
+**A refusal is not yours to fix and not a verdict.** The check never touches `review:approved` and never records a review, so a pull request carrying both `review:approved` and `status:changes-requested` means exactly this: the approve stands, the combination does not. It is the fixer's until the fixer pushes and runs `integration-check.mjs --pr <N> --clear-hand-off`. Skip such a pull request rather than re-running the check on an unchanged head, do not strip the approval, do not push to the branch, and do not merge around the refusal.
 
 ## Improvements: one more gate
 

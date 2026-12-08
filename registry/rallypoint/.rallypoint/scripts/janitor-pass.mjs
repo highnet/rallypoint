@@ -3,7 +3,8 @@
 // One janitor pass, as one command.
 //
 // `janitor.md` used to specify four separate invocations — `report.mjs`,
-// `release-claim.mjs`, `cleanup.mjs`, `lease.mjs --sweep` — with nothing
+// `release-claim.mjs`, `cleanup.mjs`, `lease.mjs --sweep` (and now
+// `reserve.mjs --sweep`) — with nothing
 // verifying that all four ran. On 2026-08-03 they did not: session
 // `rp-janitor-20260803b` held `refs/heads/rallypoint-sessions/janitor` from
 // 17:19:55Z while three leases sat `targetGone` (`pr-888-merger`,
@@ -335,7 +336,13 @@ export const janitorPass = ({
     );
   }
 
-  // 6. Session leases whose target is gone or whose TTL has passed. Last
+  // 6. Ordered-identifier reservations (`reserve.mjs`) whose claim is gone,
+  //    whose issue closed, or whose value has landed. Released with the claim
+  //    in the ordinary case; this collects what a failed or skipped release
+  //    left behind. With no reservations configured or held it is a no-op.
+  step("Ordered-identifier reservations", "reserve.mjs", ["--sweep", ...dry]);
+
+  // 7. Session leases whose target is gone or whose TTL has passed. Last
   //    because it is the step most easily forgotten when a pass is run as
   //    separate commands by hand, which is the whole reason this file exists.
   step("Session leases", "lease.mjs", ["--sweep", ...dry]);

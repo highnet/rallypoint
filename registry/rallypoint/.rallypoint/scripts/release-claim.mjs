@@ -14,12 +14,28 @@ import process from "node:process";
 import { gh, loadConfig } from "./lib/gh.mjs";
 import { git } from "./lib/git.mjs";
 import { releaseClaim } from "./lib/release-claim.mjs";
+import { releaseIssueReservations } from "./lib/reserve.mjs";
+
+const config = loadConfig();
 
 // `git` is what makes the local-work guard bind: unpushed commits in a sibling
 // worktree are the only evidence that a session is alive before it pushes, and
 // nothing reachable through `gh` can see them. It is injected rather than
 // imported by the library for the reason `lib/git.mjs` gives — no test should
 // be able to reach the real repository by importing a pure module.
+//
+// A released claim takes the issue's ordered-identifier reservations
+// (`reserve.mjs`) with it. Best-effort: `reserve.mjs --sweep` reclaims
+// anything left behind, so it never changes the exit code.
 process.exit(
-  releaseClaim({ argv: process.argv.slice(2), config: loadConfig(), gh, git }),
+  releaseClaim({
+    argv: process.argv.slice(2),
+    config,
+    gh,
+    git,
+    afterRelease: ({ issue }) => {
+      const repository = JSON.parse(gh("repo", "view", "--json", "nameWithOwner")).nameWithOwner;
+      releaseIssueReservations({ gh, repository, config, issue });
+    },
+  }),
 );

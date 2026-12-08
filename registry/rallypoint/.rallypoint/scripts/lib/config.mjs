@@ -1,6 +1,10 @@
 // Validation for `.rallypoint/config.json`.
 
 import { validateImprovement } from "./improvement.mjs";
+import {
+  DEFAULT_RESERVATION_REF_PREFIX,
+  validateReservations,
+} from "./reservation-spec.mjs";
 //
 // The reservation ref is the only mutual exclusion primitive the loop has when
 // several agent sessions share one GitHub identity, and its name comes entirely
@@ -82,8 +86,17 @@ export const validateConfig = (config) => {
     branchPrefix,
     claimRefPrefix,
     sessionRefPrefix,
+    reservationRefPrefix: configuredReservationRefPrefix,
     labels,
   } = /** @type {Record<string, unknown>} */ (config);
+
+  // Optional, like the promotion keys: a config written before ordered-
+  // identifier reservations existed gets the default namespace, which still
+  // has to be checked against the others below.
+  const reservationRefPrefix =
+    configuredReservationRefPrefix === undefined
+      ? DEFAULT_RESERVATION_REF_PREFIX
+      : configuredReservationRefPrefix;
 
   if (!isNonEmptyString(integrationBranch)) {
     problems.push("`integrationBranch` must be a non-empty string.");
@@ -162,6 +175,8 @@ export const validateConfig = (config) => {
     // prefix alone would accept one that only produces an invalid ref once the
     // suffix is appended, which is the same trap the two above avoid.
     ["sessionRefPrefix", sessionRefPrefix, "pr-1-reviewer"],
+    // `reserve.mjs` appends `<kind>/<value>`.
+    ["reservationRefPrefix", reservationRefPrefix, "migration/1"],
   ];
 
   for (const [key, value, generatedSuffix] of generatedRefs) {
@@ -187,6 +202,7 @@ export const validateConfig = (config) => {
     ["branchPrefix", branchPrefix],
     ["claimRefPrefix", claimRefPrefix],
     ["sessionRefPrefix", sessionRefPrefix],
+    ["reservationRefPrefix", reservationRefPrefix],
   ];
 
   for (const [leftKey, left] of namespaces) {
@@ -218,6 +234,10 @@ export const validateConfig = (config) => {
     ...validateImprovement(
       /** @type {Record<string, unknown>} */ (config).improvement,
     ),
+  );
+
+  problems.push(
+    ...validateReservations(/** @type {Record<string, unknown>} */ (config)),
   );
 
   return problems.length === 0 ? { ok: true } : { ok: false, problems };

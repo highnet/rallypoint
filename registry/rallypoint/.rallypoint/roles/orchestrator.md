@@ -53,7 +53,10 @@ comment intact, so only the ref is missing: it is **benign**, no janitor
 command applies to it, and it clears itself when the pull request merges —
 report it, and do not recommend a session for it. Do not count an issue under
 either kind as available backlog when sizing worker sessions. `needsFixer` — a claimed issue whose open pull request has a
-request-changes verdict at its current head — sizes fixer sessions directly;
+request-changes verdict at its current head, or carries `review:approved` beside
+`status:changes-requested` (the merger's integration check handed it off; its
+`review.mjs check` still reads approved, but it is the fixer's, not a merger's)
+— sizes fixer sessions directly;
 `.github/workflows/changes-requested.yml` also mirrors this onto the
 `status:changes-requested` label on both the issue and the pull request as a
 faster, lower-fidelity signal, but the report's own classification is ground

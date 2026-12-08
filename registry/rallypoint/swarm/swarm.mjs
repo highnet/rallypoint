@@ -271,6 +271,9 @@ ${strong("A session")}
                                  read recorded referee results, newest first
   bury --idea "…" --reason "…" [--lesson "…"] [--concept id] [--target t] [--issue n] [--pr n]
   ship --version v… [--target t] [--pr n] [--sha s] [--score n] [--notes "…"]
+       [--integration <branch>@<sha>]
+                                 --integration records the integration tip the
+                                 merger's integration check verified
   retro --well "…" --friction "…" --suggest "…"   ends the session
 
 ${strong("Planning and learning")}
@@ -1097,7 +1100,15 @@ commands.bury = async () => {
 commands.ship = async () => {
   const session = readSession();
   const version = option("version");
-  if (!version) throw new UsageError("usage: swarm ship --version v… [--target t] [--pr n] [--score n]");
+  if (!version) throw new UsageError("usage: swarm ship --version v… [--target t] [--pr n] [--score n] [--integration <branch>@<sha>]");
+  // The integration tip `integration-check.mjs` verified this pull request
+  // against, kept in the ship record's notes so "what shipped" also says what
+  // it was proven to work with. Validated rather than stored as given: a
+  // record that names no real SHA is worse than no record.
+  const integration = option("integration");
+  if (integration !== undefined && !/^[^\s@]+@[0-9a-f]{40}$/i.test(integration)) {
+    throw new UsageError("--integration must be <branch>@<full 40-character SHA>, as integration-check.mjs prints it");
+  }
   let score = option("score") !== undefined ? Number(option("score")) : null;
   const target = option("target") ?? session?.target ?? null;
   const pr = intOrNull(option("pr"));
@@ -1134,7 +1145,7 @@ commands.ship = async () => {
     score,
     pr,
     commit_sha: sha,
-    notes: option("notes") ?? null,
+    notes: [option("notes"), integration && `Integration-Verified: ${integration}`].filter(Boolean).join("\n") || null,
   });
   if (session?.id) await touch(session);
   out({ version: row }, `${green("shipped")} ${row.target ? `${row.target} ` : ""}${version}${score !== null ? muted(` · ${score}`) : ""}`);

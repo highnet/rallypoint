@@ -1,6 +1,7 @@
 // Validation for `.rallypoint/config.json`.
 
 import { validateImprovement } from "./improvement.mjs";
+import { validateIntegrationCheck } from "./integration-check.mjs";
 import {
   DEFAULT_RESERVATION_REF_PREFIX,
   validateReservations,
@@ -233,6 +234,16 @@ export const validateConfig = (config) => {
   problems.push(
     ...validateImprovement(
       /** @type {Record<string, unknown>} */ (config).improvement,
+    ),
+  );
+
+  // Optional: absent means the merger's integration check falls back to a
+  // `checks`-mode Swarm referee, or verifies only that the merge is clean.
+  // Present and malformed is rejected rather than ignored, because ignoring it
+  // would merge on "untested" while the adopter believes a test command gates it.
+  problems.push(
+    ...validateIntegrationCheck(
+      /** @type {Record<string, unknown>} */ (config).integrationCheck,
     ),
   );
 

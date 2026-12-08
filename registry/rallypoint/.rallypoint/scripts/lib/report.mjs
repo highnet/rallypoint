@@ -528,7 +528,7 @@ const referencingPullRequests = (pulls, issueNumber, branchPrefix) =>
  *
  * @param {{
  *   config: {
- *     labels: { claimed: string, blocked?: string, deferred?: string, human?: string },
+ *     labels: { claimed: string, blocked?: string, deferred?: string, human?: string, approved?: string, changesRequested?: string },
  *     branchPrefix: string,
  *     staleClaimHours: number,
  *     integrationBranch?: string | null,
@@ -538,7 +538,7 @@ const referencingPullRequests = (pulls, issueNumber, branchPrefix) =>
  *   refs: Lookup<{ ref: string, sha: string | null, issue: string }>,
  *   claimed: Lookup<LabeledIssue>,
  *   openIssues: Lookup<LabeledIssue>,
- *   prs: Lookup<{ number: number, headRefName: string, headRefOid: string, body: string | null, updatedAt: string, author?: unknown }>,
+ *   prs: Lookup<{ number: number, headRefName: string, headRefOid: string, body: string | null, updatedAt: string, author?: unknown, labels?: { name?: string }[] }>,
  *   reviewsByPr: Map<number, Lookup<{ body: string | null, submittedAt: string | null, commitId: string | null }>> | null,
  *   closedStatus?: { items: { number: number, labels: unknown }[], failures: string[] } | null,
  *   assignedOpen?: Lookup<{ number: number, labels: unknown, assignees: { login?: string }[] }> | null,
@@ -1198,6 +1198,28 @@ export const classify = ({
               `from \`${latest.reviewer}\` at \`${pull.headRefOid.slice(0, 7)}\` and ` +
               "no push since; it is claimed but nobody is working the fix.",
           });
+          continue;
+        }
+
+        // The merger's integration check refused it: `review:approved` still
+        // stands at the head, but `status:changes-requested` beside it says the
+        // head merged into the current integration tip fails (or conflicts).
+        // `review.mjs check` alone reads that as "approved, waiting to merge",
+        // which would size merger after merger at the same refusal; it is the
+        // fixer's until `integration-check.mjs --clear-hand-off` runs.
+        const pullLabels = (pull.labels ?? []).map((label) => label?.name);
+        const approvedLabel = config.labels.approved ?? "review:approved";
+        const changesLabel = config.labels.changesRequested ?? "status:changes-requested";
+        if (pullLabels.includes(approvedLabel) && pullLabels.includes(changesLabel)) {
+          disagreements.push({
+            kind: "needsFixer",
+            issue: issueNumber,
+            detail:
+              `#${issueNumber} (PR #${pull.number}) carries \`${approvedLabel}\` and ` +
+              `\`${changesLabel}\` at \`${pull.headRefOid.slice(0, 7)}\`: the merger's ` +
+              "integration check handed it off (green alone, not combined with the " +
+              "integration tip). It needs a fixer, not another merger.",
+          });
         }
       }
     }
@@ -1561,7 +1583,7 @@ const KIND_TITLES = {
   janitorCandidate:
     "Janitor candidates (claim past staleClaimHours, no open pull request, no local evidence of a live session — liveness is not established here; release-claim.mjs decides)",
   assigneeDrift: "Assignee drift (status vs. assignee disagree)",
-  needsFixer: "Needs a fixer (request-changes verdict, no push since)",
+  needsFixer: "Needs a fixer (request-changes verdict, no push since, or an integration-check hand-off)",
   closedWithStatusLabel:
     "Closed issues with a stale status:* label (closed without clearing it)",
   wouldFailRecord:

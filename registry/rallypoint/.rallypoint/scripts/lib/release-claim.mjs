@@ -273,8 +273,12 @@ export const issueBranches = (gh, repository, config, issue) => {
  * `isDependabotAuthor` in `provenance.mjs` recognises by authorship rather than
  * by branch name. Every other caller ignores the field.
  *
+ * `labels` is requested for the same report's `needsFixer`, which must see an
+ * integration-check hand-off (`review:approved` beside
+ * `status:changes-requested`) that no review verdict records.
+ *
  * @param {(...args: string[]) => string} gh
- * @returns {Lookup<{ number: number, headRefName: string, headRefOid: string, body: string | null, updatedAt: string, author?: unknown }>}
+ * @returns {Lookup<{ number: number, headRefName: string, headRefOid: string, body: string | null, updatedAt: string, author?: unknown, labels?: { name?: string }[] }>}
  */
 export const openPullRequests = (gh) =>
   listing(
@@ -287,7 +291,7 @@ export const openPullRequests = (gh) =>
         "--limit",
         String(PAGE),
         "--json",
-        "number,headRefName,headRefOid,body,updatedAt,author",
+        "number,headRefName,headRefOid,body,updatedAt,author,labels",
       ),
     "open pull requests",
   );

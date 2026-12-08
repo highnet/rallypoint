@@ -66,15 +66,18 @@ const fakeBoard = ({
   refs = {},
   failOn = () => false,
   beforeCreate = () => {},
+  onCall = () => {},
 } = {}) => {
   const board = { refs: { "refs/heads/main": "main-sha", ...refs }, commits: {}, calls: [], deleted: [] };
+  // The files at each integration tip; `onCall` may land a merge by adding one.
+  board.files = { "main-sha": mainFiles };
   let counter = 0;
 
   // Trees, built from `mainFiles` one directory level at a time.
-  const treeOf = (dir) => {
+  const treeOf = (tip, dir) => {
     const prefix = dir === "" ? "" : `${dir}/`;
     const names = new Map();
-    for (const path of mainFiles) {
+    for (const path of board.files[tip]) {
       if (!path.startsWith(prefix)) continue;
       const rest = path.slice(prefix.length);
       const [head, ...tail] = rest.split("/");
@@ -82,12 +85,13 @@ const fakeBoard = ({
     }
     return {
       truncated: false,
-      tree: [...names].map(([path, type]) => ({ path, type, sha: `tree:${prefix}${path}` })),
+      tree: [...names].map(([path, type]) => ({ path, type, sha: `tree:${tip}:${prefix}${path}` })),
     };
   };
 
   board.gh = (...args) => {
     board.calls.push(args);
+    onCall(args, board);
     if (failOn(args)) throw Object.assign(new Error("boom"), { stderr: "gh: HTTP 502 boom" });
     const [noun, verb] = args;
 
@@ -141,11 +145,13 @@ const fakeBoard = ({
     }
     if (method === "GET" && rest.startsWith("git/trees/")) {
       const sha = rest.slice("git/trees/".length);
-      return JSON.stringify(treeOf(sha === "main-sha" ? "" : sha.slice("tree:".length)));
+      if (board.files[sha]) return JSON.stringify(treeOf(sha, ""));
+      const [, tip, ...dir] = sha.split(":");
+      return JSON.stringify(treeOf(tip, dir.join(":")));
     }
     if (method === "GET" && rest.startsWith("git/commits/")) {
       const sha = rest.slice("git/commits/".length);
-      if (sha === "main-sha") return JSON.stringify({ sha, tree: { sha: "main-tree" }, message: "main" });
+      if (board.files[sha]) return JSON.stringify({ sha, tree: { sha: `${sha}-tree` }, message: "main" });
       if (!board.commits[sha]) throw Object.assign(new Error("Not Found"), { stderr: "gh: Not Found (HTTP 404)" });
       return JSON.stringify({ sha, ...board.commits[sha] });
     }
@@ -348,6 +354,41 @@ test("two workers racing for the same value get distinct values", () => {
     "refs/heads/rallypoint-reservations/migration/20261201000006",
     "refs/heads/rallypoint-reservations/migration/20261201000007",
   ]);
+});
+
+test("a merge and release landing mid-listing cannot hand the merged value out again", () => {
+  // Worker 8's PR carries ...0006 under a reservation. While worker 7 is
+  // computing its value, that PR merges and close-referenced-issues releases
+  // the reservation. Whichever listing the merge falls between, ...0006 must
+  // still be seen in one of the three places.
+  for (const after of ["matching-refs", "pr list", "pulls/"]) {
+    let merged = false;
+    const board = fakeBoard({
+      mainFiles: MAIN,
+      pulls: { 50: ["db/migrations/20261201000006_e.sql"] },
+      refs: claimed(7, 8),
+      onCall: (args, current) => {
+        if (merged || !args.join(" ").includes(after)) return;
+        if (after === "matching-refs" && !args.join(" ").includes("rallypoint-reservations")) return;
+        merged = true;
+        current.files["main-sha-2"] = [...MAIN, "db/migrations/20261201000006_e.sql"];
+        current.refs["refs/heads/main"] = "main-sha-2";
+        current.pullsMerged = true;
+        delete current.refs["refs/heads/rallypoint-reservations/migration/20261201000006"];
+      },
+    });
+    board.seed({ value: "20261201000006", issue: 8 });
+    const listPulls = board.gh;
+    board.gh = (...args) => {
+      const out = listPulls(...args);
+      if (board.pullsMerged && args[0] === "pr" && args[1] === "list") return "[]";
+      return out;
+    };
+    const io = capture();
+    assert.equal(reserve({ argv: reserveArgs(7), config, gh: board.gh, ...io }), EXIT.ok, after);
+    assert.equal(merged, true, after);
+    assert.equal(valueOf(io.out, "RESERVED_VALUE"), "20261201000007", after);
+  }
 });
 
 test("a run that loses every race gives up with exit 5", () => {

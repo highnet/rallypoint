@@ -243,27 +243,43 @@ export const reservedValues = ({ gh, repository, prefix, name }) => {
 /**
  * Everything one kind has already taken, and the next free value above it.
  *
+ * The three sources are read in the order a value moves through them, and
+ * that order is what makes the answer safe while other work lands:
+ *
+ *   reserved (a ref) → in flight (an open pull request) → landed (the tip)
+ *
+ * A value only ever leaves one source after it has entered the next: a pull
+ * request merges onto the integration branch before it closes, and
+ * `close-referenced-issues.mjs` releases a reservation only after that merge.
+ * Reading reservations first, then pull requests, then the tip therefore sees
+ * every value in at least one place. Read the other way round, a merge plus
+ * release that lands between the tip read and the reservation listing makes
+ * the value vanish from all three, and it is handed out again.
+ *
  * @param {{
  *   gh: (...args: string[]) => string,
  *   repository: string,
- *   baseSha: string,
- *   pulls: Lookup<{ number: number }>,
+ *   branch: string,
  *   prefix: string,
  *   spec: ReservationSpec,
  * }} input
- * @returns {{ ok: true, next: string, integrationMax: string | null, taken: string[] } | { ok: false, reason: string }}
+ * @returns {{ ok: true, next: string, integrationMax: string | null, taken: string[], tipSha: string } | { ok: false, reason: string }}
  */
-export const nextValue = ({ gh, repository, baseSha, pulls, prefix, spec }) => {
-  if (!pulls.ok) return pulls;
+export const nextValue = ({ gh, repository, branch, prefix, spec }) => {
+  const reserved = reservedValues({ gh, repository, prefix, name: spec.name });
+  if (!reserved.ok) return reserved;
 
-  const landed = valuesAt({ gh, repository, sha: baseSha, spec });
-  if (!landed.ok) return landed;
+  const pulls = openPullRequests(gh);
+  if (!pulls.ok) return pulls;
 
   const inFlight = valuesInPullRequests({ gh, repository, pulls: pulls.items, spec });
   if (!inFlight.ok) return inFlight;
 
-  const reserved = reservedValues({ gh, repository, prefix, name: spec.name });
-  if (!reserved.ok) return reserved;
+  const tip = branchTip(gh, repository, branch);
+  if (!tip.ok) return { ok: false, reason: `the integration branch tip ${tip.reason}` };
+
+  const landed = valuesAt({ gh, repository, sha: tip.sha, spec });
+  if (!landed.ok) return landed;
 
   const taken = [...landed.items, ...inFlight.items, ...reserved.items];
 
@@ -272,6 +288,7 @@ export const nextValue = ({ gh, repository, baseSha, pulls, prefix, spec }) => {
     next: nextFreeValue({ spec, taken }),
     integrationMax: highest(landed.items),
     taken,
+    tipSha: tip.sha,
   };
 };
 
@@ -627,14 +644,7 @@ export const reserve = ({
     specs.find((candidate) => candidate.name === args.kind)
   );
 
-  const tip = branchTip(gh, repository, branch);
-  if (!tip.ok) {
-    stderr(`Nothing was reserved: the integration branch tip ${tip.reason}.`);
-    return EXIT.inconclusive;
-  }
-
-  const pulls = openPullRequests(gh);
-  const computed = nextValue({ gh, repository, baseSha: tip.sha, pulls, prefix, spec });
+  const computed = nextValue({ gh, repository, branch, prefix, spec });
 
   if (!computed.ok) {
     stderr(
@@ -683,7 +693,7 @@ export const reserve = ({
 
   let tree;
   try {
-    tree = JSON.parse(gh("api", `repos/${repository}/git/commits/${tip.sha}`))?.tree?.sha;
+    tree = JSON.parse(gh("api", `repos/${repository}/git/commits/${computed.tipSha}`))?.tree?.sha;
   } catch (error) {
     stderr(`Nothing was reserved: the integration tip could not be read (${describeError(error)}).`);
     return EXIT.inconclusive;
@@ -703,7 +713,7 @@ export const reserve = ({
       gh,
       repository,
       tree,
-      baseSha: tip.sha,
+      baseSha: computed.tipSha,
       refName,
       message: reservationMessage({ name: spec.name, value: candidate, issue, agentId }),
     });

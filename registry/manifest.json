@@ -109,6 +109,11 @@
           "executable": true
         },
         {
+          "source": ".rallypoint/scripts/integration-check.mjs",
+          "target": ".rallypoint/scripts/integration-check.mjs",
+          "executable": true
+        },
+        {
           "source": ".rallypoint/scripts/janitor-pass.mjs",
           "target": ".rallypoint/scripts/janitor-pass.mjs",
           "executable": true
@@ -177,6 +182,10 @@
         {
           "source": ".rallypoint/scripts/lib/improvement.mjs",
           "target": ".rallypoint/scripts/lib/improvement.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/lib/integration-check.mjs",
+          "target": ".rallypoint/scripts/lib/integration-check.mjs"
         },
         {
           "source": ".rallypoint/scripts/lib/git.mjs",

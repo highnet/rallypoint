@@ -103,6 +103,16 @@ gh run list --workflow <your-cleanup-workflow>.yml --commit "$MERGE_SHA" \
 - **`success`** — the cleanup is done. A `no reservation for #N` / `no status:claimed on #N` line in its log is the idempotent no-op branch reporting already-clean, not a miss.
 - **`failure`, `cancelled`, or absent entirely** — this is the case the manual run above exists for. A cancelled run does no cleanup and nothing retries it, and from the ref alone it looks identical to "not started yet", which is the reason to read the run rather than guess. Say in the merge report which run you read and what it concluded.
 
+## After a successful merge: requeue the closed issues' dependents
+
+For each issue the merged pull request closes (`Closes`/`Fixes`/`Resolves #N` — not `Refs`), once it reads as closed:
+
+```bash
+node .rallypoint/scripts/unblock-dependents.mjs --issue <N> [--issue <M> ...]
+```
+
+It removes `status:blocked` from every open issue whose `Blocked-By:` trailer names `#N` and whose named blockers are now all closed, and posts the evidence comment. It is idempotent with the `rallypoint-sweep` workflow's `issues: closed` job and with `close-referenced-issues.mjs`, so running it after either is a no-op, not a double edit. A `needs:human` issue is reported, never requeued. Exit `0` is done; `3` (a blocker or issue could not be read) and `4` (an edit failed) are worth reporting.
+
 ## After a successful merge: read the keyword before judging the outcome
 
 **Read the pull request body's closing keyword first, then check the issue against it.** `Closes`/`Fixes`/`Resolves #N` and `Refs #N` want opposite post-merge states, and applying "a pull request merged, so close its issue" to both closes issues against their own pull requests' explicit instruction not to — after which the residual scope goes untracked.

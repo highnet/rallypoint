@@ -38,6 +38,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node .rallypoint/scripts/sweep-released.mjs
 
+  # Catch-up for dependents the issues:closed path missed (a dropped event, a
+  # failed run): requeue every blocked issue whose Blocked-By: trailer cleared.
+  unblock-catch-up:
+    if: github.event_name != 'issues'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Requeue issues whose blockers have all closed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .rallypoint/scripts/unblock-dependents.mjs --all
 
   close-issue:
     if: github.event_name == 'issues'
@@ -53,6 +73,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Before the reconcile step, which may exit early: unblocking dependents
+      # does not depend on the closed issue having had a claim to clean up.
+      - name: Requeue issues blocked by the closed issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node .rallypoint/scripts/unblock-dependents.mjs --issue "$ISSUE_NUMBER"
       - name: Reconcile the closed issue
         env:
           GH_TOKEN: ${{ github.token }}

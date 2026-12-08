@@ -593,5 +593,5 @@ export const integrationCheck = ({ argv, gh, git, runCommand, config, swarm = nu
     error(`Merging #${pr} failed: ${firstLine(cause)}`);
     return report(EXIT.inconclusive, verdictLine);
   }
-  return report(code, `${verdictLine} Merged, recording ${branch}@${integration}.`);
+  return report(code, `${verdictLine} Merged.\n${mergeTrailer({ branch, integration, head })}`);
 };

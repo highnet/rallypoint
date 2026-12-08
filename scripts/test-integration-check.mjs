@@ -29,6 +29,7 @@ const {
   validateIntegrationCheck,
 } = await load("lib/integration-check.mjs");
 const { validateConfig } = await load("lib/config.mjs");
+const { classify } = await load("lib/report.mjs");
 const { git: realGit } = await load("lib/git.mjs");
 
 let passed = 0;
@@ -247,7 +248,7 @@ try {
     assert.deepEqual(merge, ["pr", "merge", "8", "--merge", "--match-head-commit", head8, "--body", `Integration-Verified: main@${tip} (head ${head8})`]);
     assert.equal(edits(board.calls).length, 0, "no labels touched: no re-review is asked for");
     assert.equal(parseRecords(board.comments[8])[0].integration, tip);
-    assert.match(lines.at(-1), new RegExp(`Merged, recording main@${tip}`));
+    assert.match(lines.at(-1), new RegExp(`Merged\\.\nIntegration-Verified: main@${tip} \\(head ${head8}\\)$`), "prints the line merger.md says to quote");
   });
 
   test("without --merge a pass merges nothing; --json reports the SHAs", () => {
@@ -326,6 +327,24 @@ try {
       "pr edit 7 --remove-label status:changes-requested",
       "issue edit 5 --remove-label status:changes-requested",
     ]);
+  });
+
+  test("report.mjs sizes a fixer, not a merger, for a handed-off pull request", () => {
+    const issue = { number: 5, title: "x", labels: [{ name: "status:claimed" }], assignees: [] };
+    const survey = (labels) =>
+      classify({
+        config: { labels: { claimed: "status:claimed", approved: "review:approved", changesRequested: "status:changes-requested" }, branchPrefix: "agent/", staleClaimHours: 24 },
+        now: Date.now(),
+        refs: { ok: true, items: [{ ref: "refs/heads/claims/5", sha: sha("b"), issue: "5" }] },
+        claimed: { ok: true, items: [issue] },
+        openIssues: { ok: true, items: [issue] },
+        prs: { ok: true, items: [{ number: 7, headRefName: "agent/5-x", headRefOid: sha("a"), body: "Closes #5", updatedAt: new Date().toISOString(), labels: labels.map((name) => ({ name })) }] },
+        reviewsByPr: new Map([[7, { ok: true, items: [] }]]),
+      }).disagreements.filter((entry) => entry.kind === "needsFixer");
+    const handedOff = survey(["review:approved", "status:changes-requested"]);
+    assert.equal(handedOff.length, 1);
+    assert.match(handedOff[0].detail, /integration check handed it off/);
+    assert.equal(survey(["review:approved"]).length, 0, "approved alone is the merger's");
   });
 
   test("usage errors", () => {

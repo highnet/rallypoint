@@ -17,6 +17,9 @@ import { fileURLToPath } from "node:url";
 // clear authorization failure into a misleading `401 Bad credentials`.
 const TOKEN = /^(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|[0-9a-f]{40})$/;
 
+// The most output one request may produce before it is treated as a failure.
+export const MAX_BUFFER = 64 * 1024 * 1024;
+
 /** @param {string | undefined} candidate */
 export const looksLikeToken = (candidate) => TOKEN.test(candidate ?? "");
 
@@ -81,6 +84,11 @@ export const syncRequest = ({ token, baseUrl, timeoutMs = 30_000 } = {}) => {
         }),
         encoding: "utf8",
         timeout: timeoutMs,
+        // Node's default is 1 MiB, and one page of a busy list endpoint is not:
+        // `GET /pulls?state=closed&per_page=100` alone can run to ~2 MB. Past
+        // the default the child is killed mid-write and the call reads as an
+        // unreachable API with nothing on stderr.
+        maxBuffer: MAX_BUFFER,
         // Node's built-in fetch ignores HTTPS_PROXY unless asked. Every agent
         // session routes outbound HTTPS through one, so without this the request
         // times out rather than failing usefully.

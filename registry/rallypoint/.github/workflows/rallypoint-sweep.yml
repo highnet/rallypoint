@@ -76,6 +76,8 @@ jobs:
       # Before the reconcile step, which may exit early: unblocking dependents
       # does not depend on the closed issue having had a claim to clean up.
       - name: Requeue issues blocked by the closed issue
+        # A problem with one dependent must not skip the reconcile step below.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}

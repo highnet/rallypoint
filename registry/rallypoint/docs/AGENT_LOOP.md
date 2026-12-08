@@ -94,7 +94,10 @@ Blocked-By: #41, #57
 
 That trailer is the only thing that brings the issue back automatically.
 `close-referenced-issues.mjs` removes the label when the last named issue
-closes, and `janitor-pass.mjs` backstops a blocker that closed some other way.
+closes, `unblock-dependents.mjs --issue <N>` does the same whenever `#N` closes
+(the merger runs it, and so does the `rallypoint-sweep` workflow on
+`issues: closed`, with a daily `--all` catch-up), and `janitor-pass.mjs`
+backstops anything those miss.
 The rule is all-or-nothing: an issue behind two dependencies is not queued the
 moment the first lands. `needs:human` vetoes the automatic removal — that is a
 judgement no automated writer may overrule — but the comment is still posted,

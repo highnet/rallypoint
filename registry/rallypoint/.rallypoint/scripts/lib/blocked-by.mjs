@@ -1099,6 +1099,7 @@ export const listBlockedIssues = ({ gh, config }) => {
  *   gh: (...args: string[]) => string,
  *   config: { labels: { blocked: string, human: string } },
  *   closedIssues: string[],
+ *   dryRun?: boolean,
  *   stdout?: (line: string) => void,
  *   stderr?: (line: string) => void,
  * }} input
@@ -1108,6 +1109,7 @@ export const sweepClearedBlockers = ({
   gh,
   config,
   closedIssues,
+  dryRun = false,
   stdout = console.log,
   stderr = console.error,
 }) => {
@@ -1163,6 +1165,7 @@ export const sweepClearedBlockers = ({
         blockerStates,
         comments: item.comments,
         config,
+        dryRun,
         stdout,
         stderr,
       });
@@ -1179,6 +1182,123 @@ export const sweepClearedBlockers = ({
   }
 
   return outcome;
+};
+
+/**
+ * The open issues among `items` whose `Blocked-By:` trailer names
+ * `closedIssue`. Pure: the lookup `unblock-dependents.mjs` scopes its sweep
+ * with, and the part of it worth testing without a board.
+ *
+ * @param {{ items: { number: number | string, body?: string | null }[], closedIssue: string | number }} input
+ * @returns {string[]}
+ */
+export const findDependents = ({ items, closedIssue }) => {
+  const wanted = String(closedIssue).replace(/^#/, "");
+  return items
+    .filter((item) => {
+      const declaration = parseBlockedBy(item.body);
+      return (
+        declaration.kind === "declared" && declaration.blockers.includes(wanted)
+      );
+    })
+    .map((item) => String(item.number));
+};
+
+/** @param {string[]} argv */
+export const parseDependentsArgs = (argv) => {
+  /** @type {string[]} */
+  const issues = [];
+  let valid = true;
+
+  argv.forEach((arg, index) => {
+    if (arg !== "--issue") return;
+    const value = String(argv[index + 1] ?? "").replace(/^#/, "");
+    if (/^[1-9]\d*$/.test(value)) issues.push(value);
+    else valid = false;
+  });
+
+  return {
+    issues,
+    all: argv.includes("--all"),
+    dryRun: argv.includes("--dry-run"),
+    valid,
+  };
+};
+
+/**
+ * `unblock-dependents.mjs`: given closed issue(s), requeue every open
+ * `status:blocked` issue whose `Blocked-By:` trailer names one of them and has
+ * now cleared. `--all` is the catch-up pass: every blocker named anywhere on the
+ * blocked board is a candidate, and `resolveUnblock` re-reads each one's real
+ * state, so only trailers whose blockers are all closed are cleared.
+ *
+ * The all-or-nothing rule and the `needs:human` veto are `sweepClearedBlockers`'s
+ * own; this only decides which closed issues to scope it to. An unparseable
+ * trailer is reported on stderr but does not fail the run, for the reason
+ * `sweepClearedBlockers` documents.
+ *
+ * @param {{
+ *   argv: string[],
+ *   gh: (...args: string[]) => string,
+ *   config: { labels: { blocked: string, human: string } },
+ *   stdout?: (line: string) => void,
+ *   stderr?: (line: string) => void,
+ * }} input
+ * @returns {number} Process exit code.
+ */
+export const unblockDependents = ({
+  argv,
+  gh,
+  config,
+  stdout = console.log,
+  stderr = console.error,
+}) => {
+  const { issues, all, dryRun, valid } = parseDependentsArgs(argv);
+
+  if (!valid || (issues.length === 0 && !all)) {
+    stderr(
+      "Usage: unblock-dependents.mjs (--issue <closed-issue> [--issue <closed-issue> ...] | --all) [--dry-run]",
+    );
+    return EXIT.usage;
+  }
+
+  let closedIssues = issues;
+
+  if (all) {
+    const listed = listBlockedIssues({ gh, config });
+    if (!listed.ok) {
+      stderr(`Could not list \`${config.labels.blocked}\` issues: ${listed.reason}`);
+      return EXIT.inconclusive;
+    }
+    /** @type {Set<string>} */
+    const named = new Set(issues);
+    for (const item of listed.items) {
+      const declaration = parseBlockedBy(item.body);
+      if (declaration.kind === "declared") {
+        for (const blocker of declaration.blockers) named.add(blocker);
+      }
+    }
+    closedIssues = [...named];
+  }
+
+  const swept = sweepClearedBlockers({
+    gh,
+    config,
+    closedIssues,
+    dryRun,
+    stdout,
+    stderr,
+  });
+
+  stdout(
+    swept.requeued.length > 0
+      ? `${dryRun ? "Would requeue" : "Requeued"} ${swept.requeued.map((issue) => `#${issue}`).join(", ")}.`
+      : "No dependent issue was ready to requeue.",
+  );
+
+  if (swept.failed.length > 0) return EXIT.editFailed;
+  if (swept.reported.length > 0) return EXIT.inconclusive;
+  return EXIT.ok;
 };
 
 export default unblockCleared;

@@ -263,6 +263,11 @@
           "executable": true
         },
         {
+          "source": ".rallypoint/scripts/unblock-dependents.mjs",
+          "target": ".rallypoint/scripts/unblock-dependents.mjs",
+          "executable": true
+        },
+        {
           "source": ".rallypoint/scripts/verdicts.mjs",
           "target": ".rallypoint/scripts/verdicts.mjs",
           "executable": true

@@ -49,6 +49,7 @@ export const parseArgs = (argv) => {
  *   gh: (...args: string[]) => string,
  *   stdout?: (line: string) => void,
  *   stderr?: (line: string) => void,
+ *   afterRelease?: (released: { issue: string, repository: string }) => void,
  * }} input
  * @returns {number} Process exit code.
  */
@@ -58,6 +59,7 @@ export const cleanup = ({
   gh,
   stdout = console.log,
   stderr = console.error,
+  afterRelease = () => {},
 }) => {
   const { issue } = parseArgs(argv);
 
@@ -95,8 +97,12 @@ export const cleanup = ({
     return EXIT.inconclusive;
   }
 
+  // A closed issue's ordered-identifier reservations (`reserve.mjs`) go with
+  // its claim, whether or not the claim ref itself was still there.
+  // Best-effort: anything left behind is reclaimed by `reserve.mjs --sweep`.
   if (presence.kind === "absent") {
     stdout(`No reservation for closed issue #${issue}; already clean.`);
+    releaseRest(afterRelease, { issue, repository }, stderr);
     return EXIT.ok;
   }
 
@@ -110,7 +116,27 @@ export const cleanup = ({
   }
 
   stdout(`Removed reservation for closed issue #${issue}.`);
+  releaseRest(afterRelease, { issue, repository }, stderr);
   return EXIT.ok;
+};
+
+/**
+ * Runs the after-release hook without letting it change the outcome: the
+ * claim is already released, and `reserve.mjs --sweep` reclaims anything the
+ * hook could not.
+ *
+ * @param {(released: { issue: string, repository: string }) => void} hook
+ * @param {{ issue: string, repository: string }} released
+ * @param {(line: string) => void} stderr
+ */
+const releaseRest = (hook, released, stderr) => {
+  try {
+    hook(released);
+  } catch (error) {
+    stderr(
+      `#${released.issue}'s reservations could not be released (${describeError(error)}); \`reserve.mjs --sweep\` reclaims them.`,
+    );
+  }
 };
 
 export default cleanup;

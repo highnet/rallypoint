@@ -72,6 +72,7 @@ import { pathToFileURL } from "node:url";
 import { sweepClearedBlockers } from "./lib/blocked-by.mjs";
 import { gh } from "./lib/gh.mjs";
 import { lastClaim } from "./lib/release-claim.mjs";
+import { releaseIssueReservations } from "./lib/reserve.mjs";
 import { branchIssue, linkedIssues } from "./provenance.mjs";
 
 // Read on demand rather than at module scope: the pure decision below is
@@ -738,6 +739,24 @@ export const removeReservation = ({
 };
 
 /**
+ * Releases the issue's ordered-identifier reservations (`reserve.mjs`) along
+ * with its claim. Best-effort, like everything after the claim ref itself: a
+ * reservation left behind is a gap, never a collision, and
+ * `reserve.mjs --sweep` reclaims it once the claim is gone.
+ *
+ * @param {{ nameWithOwner: string, issue: string, config: { reservationRefPrefix?: string } }} input
+ */
+const releaseReservationsOf = ({ nameWithOwner, issue, config }) => {
+  try {
+    releaseIssueReservations({ gh, repository: nameWithOwner, config, issue });
+  } catch (error) {
+    console.error(
+      `  could not release #${issue}'s reservations (${error instanceof Error ? error.message.split("\n")[0] : String(error)}); reserve.mjs --sweep reclaims them`,
+    );
+  }
+};
+
+/**
  * Removes `status:claimed` from an issue whose work has shipped, the other half
  * of the claim `removeReservation` above releases.
  *
@@ -904,6 +923,7 @@ const releaseShippedClaim = ({
     issue,
     claimRefPrefix: config.claimRefPrefix,
   });
+  releaseReservationsOf({ nameWithOwner, issue, config });
 
   const restored = restoreToQueue({
     issue,
@@ -1104,6 +1124,7 @@ const main = () => {
           ? `  removed reservation for #${issue}`
           : `  no reservation for #${issue}`,
       );
+      releaseReservationsOf({ nameWithOwner, issue, config });
 
       // The snapshot above predates the close, and closing an issue does not
       // change its labels, so it is still the right read here.

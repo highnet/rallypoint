@@ -23,7 +23,7 @@ import { LabelTable, StateLines } from "@/components/state-lines";
 import { SiteFooter } from "@/components/site-footer";
 import { arenaUrl, swarmCommands } from "@/lib/swarm";
 
-const heroCommand = "npx rallypoint@latest add loop";
+const heroCommand = "npx rallypoint@latest add flow";
 
 export default function Home() {
   return (
@@ -40,16 +40,13 @@ export default function Home() {
               <>
                 <div className="hero-grid">
                   <h1 className="hero-title">
-                    Coordinate coding agents. From one loop to a&nbsp;swarm.
+                    Coordinate coding agents. Choose how you&nbsp;ship.
                   </h1>
                   <div className="hero-side">
                     <p className="lede">
-                      Rallypoint installs a self-improving graph of agents into your repository: nine
-                      roles, a label state machine and an atomic claim, coordinated through issues,
-                      branches, labels and pull requests, so no agent approves its own work. When a
-                      goal is too hard for one session, Rallypoint Swarm adds shared memory in your
-                      own Supabase, a referee on every change and a conductor, so the swarm learns
-                      across attempts.
+                      Classic divides work among specialist roles. Flow keeps one owner on each
+                      change through merge. Swarm adds shared memory for longer projects.
+                      All three use GitHub claims and independent review.
                     </p>
                     <CommandCopy command={heroCommand} id="hero-command" label="install command" />
                     <p className="hero-links">

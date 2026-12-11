@@ -1,3 +1,5 @@
+import { projectMode } from "../../_rallypoint/mode";
+import { FlowFleet } from "../_components/flow-fleet";
 import { swarmConfig } from "../swarm.config";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -16,6 +18,7 @@ export const metadata: Metadata = { title: "Fleet" };
 export default async function FleetPage() {
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
+  if (projectMode("swarm") !== "swarm") return <FlowFleet />;
   const readings = getFleet();
   const [{ fleet, errors }, graph] = await Promise.all([
     readings,

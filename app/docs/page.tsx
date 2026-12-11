@@ -71,6 +71,7 @@ const toc = [
   { href: "#labels", label: "Labels" },
   { href: "#self-improvement", label: "Self-improvement" },
   { href: "#install", label: "Install" },
+  { href: "#flow", label: "Flow and modes" },
   { href: "#prompting", label: "Prompting" },
   { href: "#swarm", label: "Swarm" },
 ];
@@ -197,6 +198,24 @@ export default function DocsPage() {
                 the loop reads and writes, and reports — without changing — whether the default branch
                 has protection rules.
               </p>
+            </section>
+
+            <section aria-labelledby="flow-title" className="docs-section" id="flow">
+              <h2 id="flow-title">Rallypoint Flow</h2>
+              <p>Install Flow on its own or add it to an existing Classic or Swarm checkout.
+                Run init once for a new repository. Choose the local commands in
+                <code> .rallypoint/flow.json</code> before starting. The default is npm test.</p>
+              <div className="docs-commands">
+                <CommandCopy command="npx rallypoint@latest add flow" id="flow-install" />
+                <CommandCopy command="npx rallypoint@latest init" id="flow-init" />
+              </div>
+              <p>Start an independent reviewer in a second checkout with <code>rallypoint flow next</code>.
+                After pushing and opening a PR, the owner runs <code>rallypoint flow watch --pr N</code>.
+                The watcher runs local checks, reports feedback and merges the approved commit when
+                GitHub allows it. Keep it running. Flow needs neither Actions nor Supabase.</p>
+              <p>Finish work before switching modes. Run <code>rallypoint mode</code> to see the current
+                selection. Switch with <code>rallypoint mode classic</code>, <code>rallypoint mode flow</code>
+                {" "}or <code>rallypoint mode swarm</code>. Install each mode once. Settings and history stay in place.</p>
             </section>
 
             <section aria-labelledby="prompting-title" className="docs-section" id="prompting">

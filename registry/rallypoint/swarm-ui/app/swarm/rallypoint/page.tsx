@@ -1,3 +1,5 @@
+import { DeliveryDashboard } from "../../_rallypoint/dashboard";
+import { swarmConfig } from "../swarm.config";
 import type { Metadata } from "next";
 
 import { LabelChip, TargetChip } from "../_components/chips";
@@ -31,6 +33,7 @@ export default async function RallypointPage({ searchParams }: {
 
   return (
     <>
+      <DeliveryDashboard mode="Swarm" repo={repo ?? ""} branch={swarmConfig.integrationBranch} />
       <PageHead
         title="Rallypoint"
         lede="Track issues and pull requests from ready to merged."

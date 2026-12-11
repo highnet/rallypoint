@@ -1,0 +1,129 @@
+.panel {
+  color: inherit;
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
+.panel small,
+.note {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 450;
+  opacity: 0.8;
+  line-height: 1.55;
+}
+.header,
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  justify-content: space-between;
+}
+.header {
+  padding: 1.4rem 0;
+  border-top: 3px solid currentColor;
+}
+.header h2 {
+  font-size: clamp(2rem, 6cqw, 3.8rem);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  margin: 0.2em 0;
+  line-height: 1;
+}
+.header small {
+  text-transform: uppercase;
+  font-weight: 650;
+  letter-spacing: 0.075em;
+}
+.header p,
+.note {
+  margin: 0.6rem 0;
+  overflow-wrap: anywhere;
+}
+.metric strong {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+.controls {
+  gap: 0.4rem;
+  justify-content: flex-start;
+  padding: 0.75rem 0;
+  border-block: 1px solid currentColor;
+}
+.controls button {
+  cursor: pointer;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  border-radius: 0.3rem;
+}
+.controls button:last-child {
+  margin-left: auto;
+  border-color: currentColor;
+}
+.controls button:hover {
+  text-decoration: underline;
+}
+.controls button[aria-pressed='true'] {
+  background: #143b58;
+  color: white;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) 1.2fr 1fr 1fr;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.2rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.row a {
+  color: inherit;
+  font-weight: 650;
+  font-size: 1rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.row small {
+  margin: 0.3rem 0;
+}
+.signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.signal::before {
+  content: '';
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #bc8121;
+}
+.signal[data-tone='good']::before {
+  background: #23835c;
+}
+.signal[data-tone='bad']::before {
+  background: #cb402f;
+}
+.empty {
+  padding: 2rem 0;
+}
+@container (max-width: 720px) {
+  .row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .row > div:first-child {
+    grid-column: 1/-1;
+  }
+  .controls button {
+    padding: 0.5rem;
+  }
+}

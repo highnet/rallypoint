@@ -301,6 +301,29 @@
       ]
     },
     {
+      "name": "flow",
+      "version": "0.1.0",
+      "description": "Rallypoint Flow. One owner from claim through merge, with independent review alongside CI.",
+      "files": [
+        {
+          "source": "flow/FLOW.md",
+          "target": "FLOW.md"
+        },
+        {
+          "source": "flow/flow.mjs",
+          "target": ".rallypoint/scripts/flow.mjs",
+          "executable": true
+        },
+        {
+          "source": "flow/flow.json",
+          "target": ".rallypoint/flow.json"
+        }
+      ],
+      "requires": [
+        "loop"
+      ]
+    },
+    {
       "name": "swarm",
       "version": "0.4.1",
       "requires": [
@@ -432,6 +455,67 @@
       ]
     },
     {
+      "name": "flow-ui",
+      "version": "0.1.0",
+      "description": "Shared Next.js delivery dashboard. Mount DeliveryDashboard behind your application access gate.",
+      "requires": [
+        "flow"
+      ],
+      "detect": {
+        "nextApp": true
+      },
+      "files": [
+        {
+          "source": "ui/dashboard.tsx",
+          "target": "app/_rallypoint/dashboard.tsx"
+        },
+        {
+          "source": "ui/delivery.module.css",
+          "target": "app/_rallypoint/delivery.module.css"
+        },
+        {
+          "source": "ui/delivery.ts",
+          "target": "app/_rallypoint/delivery.ts"
+        },
+        {
+          "source": "ui/verdicts.d.mts",
+          "target": "app/_rallypoint/verdicts.d.mts"
+        },
+        {
+          "source": "ui/provenance.d.mts",
+          "target": "app/_rallypoint/provenance.d.mts"
+        },
+        {
+          "source": ".rallypoint/scripts/verdicts.mjs",
+          "target": "app/_rallypoint/verdicts.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/provenance.mjs",
+          "target": "app/_rallypoint/provenance.mjs"
+        },
+        {
+          "source": "ui/github.ts",
+          "target": "app/_rallypoint/github.ts"
+        },
+        {
+          "source": "ui/queue.tsx",
+          "target": "app/_rallypoint/queue.tsx"
+        },
+        {
+          "source": "ui/mode.ts",
+          "target": "app/_rallypoint/mode.ts"
+        },
+        {
+          "source": "ui/fleet.ts",
+          "target": "app/_rallypoint/fleet.ts"
+        },
+        {
+          "source": "ui/activity.ts",
+          "target": "app/_rallypoint/activity.ts"
+        }
+      ]
+    },
+    {
       "name": "swarm-ui",
       "version": "0.3.1",
       "requires": [
@@ -478,6 +562,10 @@
         {
           "source": "swarm-ui/app/swarm/_components/fleet-graph.tsx",
           "target": "app/swarm/_components/fleet-graph.tsx"
+        },
+        {
+          "source": "swarm-ui/app/swarm/_components/flow-fleet.tsx",
+          "target": "app/swarm/_components/flow-fleet.tsx"
         },
         {
           "source": "swarm-ui/app/swarm/_components/kanban.tsx",
@@ -810,6 +898,54 @@
         {
           "source": "swarm-ui/app/swarm/versions/page.tsx",
           "target": "app/swarm/versions/page.tsx"
+        },
+        {
+          "source": "ui/dashboard.tsx",
+          "target": "app/_rallypoint/dashboard.tsx"
+        },
+        {
+          "source": "ui/delivery.module.css",
+          "target": "app/_rallypoint/delivery.module.css"
+        },
+        {
+          "source": "ui/delivery.ts",
+          "target": "app/_rallypoint/delivery.ts"
+        },
+        {
+          "source": "ui/verdicts.d.mts",
+          "target": "app/_rallypoint/verdicts.d.mts"
+        },
+        {
+          "source": "ui/provenance.d.mts",
+          "target": "app/_rallypoint/provenance.d.mts"
+        },
+        {
+          "source": ".rallypoint/scripts/verdicts.mjs",
+          "target": "app/_rallypoint/verdicts.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/provenance.mjs",
+          "target": "app/_rallypoint/provenance.mjs"
+        },
+        {
+          "source": "ui/github.ts",
+          "target": "app/_rallypoint/github.ts"
+        },
+        {
+          "source": "ui/queue.tsx",
+          "target": "app/_rallypoint/queue.tsx"
+        },
+        {
+          "source": "ui/mode.ts",
+          "target": "app/_rallypoint/mode.ts"
+        },
+        {
+          "source": "ui/fleet.ts",
+          "target": "app/_rallypoint/fleet.ts"
+        },
+        {
+          "source": "ui/activity.ts",
+          "target": "app/_rallypoint/activity.ts"
         }
       ]
     },
@@ -848,6 +984,10 @@
         {
           "source": "swarm-ui/app/swarm/_components/fleet-graph.tsx",
           "target": "swarm-ui/app/swarm/_components/fleet-graph.tsx"
+        },
+        {
+          "source": "swarm-ui/app/swarm/_components/flow-fleet.tsx",
+          "target": "swarm-ui/app/swarm/_components/flow-fleet.tsx"
         },
         {
           "source": "swarm-ui/app/swarm/_components/kanban.tsx",
@@ -1212,6 +1352,54 @@
         {
           "source": "swarm-ui/standalone/tsconfig.json",
           "target": "swarm-ui/tsconfig.json"
+        },
+        {
+          "source": "ui/dashboard.tsx",
+          "target": "swarm-ui/app/_rallypoint/dashboard.tsx"
+        },
+        {
+          "source": "ui/delivery.module.css",
+          "target": "swarm-ui/app/_rallypoint/delivery.module.css"
+        },
+        {
+          "source": "ui/delivery.ts",
+          "target": "swarm-ui/app/_rallypoint/delivery.ts"
+        },
+        {
+          "source": "ui/verdicts.d.mts",
+          "target": "swarm-ui/app/_rallypoint/verdicts.d.mts"
+        },
+        {
+          "source": "ui/provenance.d.mts",
+          "target": "swarm-ui/app/_rallypoint/provenance.d.mts"
+        },
+        {
+          "source": ".rallypoint/scripts/verdicts.mjs",
+          "target": "swarm-ui/app/_rallypoint/verdicts.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/provenance.mjs",
+          "target": "swarm-ui/app/_rallypoint/provenance.mjs"
+        },
+        {
+          "source": "ui/github.ts",
+          "target": "swarm-ui/app/_rallypoint/github.ts"
+        },
+        {
+          "source": "ui/queue.tsx",
+          "target": "swarm-ui/app/_rallypoint/queue.tsx"
+        },
+        {
+          "source": "ui/mode.ts",
+          "target": "swarm-ui/app/_rallypoint/mode.ts"
+        },
+        {
+          "source": "ui/fleet.ts",
+          "target": "swarm-ui/app/_rallypoint/fleet.ts"
+        },
+        {
+          "source": "ui/activity.ts",
+          "target": "swarm-ui/app/_rallypoint/activity.ts"
         }
       ]
     }

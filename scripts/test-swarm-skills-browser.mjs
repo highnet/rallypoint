@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -160,6 +160,13 @@ let server;
 try {
   await cp(join(source, "standalone"), fixture, { recursive: true });
   await cp(join(source, "app/swarm"), join(fixture, "app/swarm"), { recursive: true });
+  const registry = JSON.parse(await readFile(new URL("../registry/manifest.json", import.meta.url), "utf8"));
+  const standalone = registry.items.find((item) => item.name === "swarm-dashboard");
+  const shared = standalone.files.filter((file) => file.target.startsWith("swarm-ui/app/_rallypoint/"));
+  await mkdir(join(fixture, "app/_rallypoint"), { recursive: true });
+  for (const file of shared) {
+    await cp(join(source, "..", file.source), join(fixture, file.target.slice("swarm-ui/".length)));
+  }
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   execFileSync(npm, ["install", "--no-audit", "--no-fund"], {
     cwd: fixture,

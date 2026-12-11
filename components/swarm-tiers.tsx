@@ -7,18 +7,18 @@ import { SwarmMark } from "@/components/swarm-mark";
 import { swarmCommands } from "@/lib/swarm";
 
 /**
- * The two-tier choice, side by side, directly under the hero: what each tier
+ * Three workflows, side by side, directly under the hero: what each tier
  * costs, what it gives, and the first working step for either.
  */
 export function SwarmTiers() {
   return (
     <section aria-labelledby="tiers-title" className="tiers" id="tiers">
       <h2 className="sr-only" id="tiers-title">
-        Choose a tier
+        Choose a workflow
       </h2>
       <div className="tier">
         <SwarmMark className="tier-mark" variant="rank" />
-        <p className="tier-name">Rallypoint</p>
+        <p className="tier-name">Rallypoint Classic</p>
         <p className="tier-cost">GitHub only · zero setup</p>
         <p className="tier-gives">
           Roles, labels, an atomic claim and independent review, coordinated through issues and pull
@@ -32,8 +32,23 @@ export function SwarmTiers() {
           </Link>
         </p>
       </div>
+      <div className="tier tier-flow">
+        <SwarmMark className="tier-mark" variant="rank" />
+        <p className="tier-name">Rallypoint Flow</p>
+        <p className="tier-cost">GitHub · checks run locally</p>
+        <p className="tier-gives">
+          One owner stays with the change through merge. An independent reviewer works alongside
+          local checks. The owner gets feedback directly and the approved revision merges automatically.
+        </p>
+        <StackList items={loopStack} label="Flow runs on" />
+        <CommandCopy command="npx rallypoint@latest add flow" id="tier-flow" label="Flow install command" />
+        <p className="tier-links">
+          <Link className="text-link" href="/docs#flow">
+            Start Flow <ArrowRight aria-hidden="true" />
+          </Link>
+        </p>
+      </div>
       <div className="tier tier-swarm swarm-mark-trigger">
-        <p className="tier-badge">Next tier</p>
         <SwarmMark className="tier-mark" />
         <p className="tier-name">
           Rallypoint <span className="tier-name-swarm">Swarm</span>
@@ -50,7 +65,7 @@ export function SwarmTiers() {
             Describe your swarm <ArrowRight aria-hidden="true" />
           </Link>
           <Link className="text-link" href="#swarm">
-            Compare the tiers
+            Compare workflows
           </Link>
         </p>
       </div>

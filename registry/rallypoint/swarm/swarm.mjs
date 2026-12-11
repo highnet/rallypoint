@@ -1777,6 +1777,10 @@ if (!run || flag("help")) {
 }
 
 try {
+  const modeFile = join(cwd, ".rallypoint/mode");
+  if (["next", "dispatch"].includes(command) && existsSync(modeFile) && readFileSync(modeFile, "utf8").trim() !== "swarm") {
+    throw new UsageError("Swarm is inactive. Run rallypoint mode swarm before taking work.");
+  }
   process.exitCode = (await run()) ?? EXIT.OK;
 } catch (error) {
   const code = error instanceof UsageError ? EXIT.MISUSE : EXIT.ERROR;

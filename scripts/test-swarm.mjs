@@ -1316,6 +1316,7 @@ else { console.error("fake gh: unhandled " + key); process.exit(1); }
 const env = {
   ...process.env,
   RALLYPOINT_GH_SCRIPT: fakeGh,
+  RALLYPOINT_TRANSPORT: "gh",
   RALLYPOINT_SUPABASE_URL: memoryUrl,
   RALLYPOINT_SUPABASE_KEY: "anon-key",
   RALLYPOINT_SWARM_SECRET: SECRET,

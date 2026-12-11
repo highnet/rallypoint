@@ -11,6 +11,17 @@ npx rallypoint@latest add loop
 npx rallypoint@latest init
 ```
 
+For owner-led delivery use `npx rallypoint@latest add flow`. This includes the
+Classic foundation on a fresh checkout. Run init and edit the local commands
+in .rallypoint/flow.json. Read FLOW.md before using `flow next` in an independent
+reviewer session and `flow watch --pr N` in the owner session. An optional
+`add flow-ui` installs the shared Next.js dashboard components.
+
+Run `rallypoint mode` to inspect the current workflow. Finish active work, then
+select an installed workflow with `rallypoint mode classic`, `rallypoint mode flow`
+or `rallypoint mode swarm`. First-time mode selection adds routing instructions
+to older AGENTIC_LOOP.md files while preserving local content.
+
 The CLI is dependency-free. It ships with Rallypoint’s own checksummed registry,
 refuses conflicting writes by default, and never requires the source repository
 to be public.

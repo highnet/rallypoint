@@ -1,117 +1,104 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { IssuePr, Ref, TargetChip } from "../_components/chips";
-import { Empty, FilterBar, Gate, GithubProblem, PageHead, QueryErrors, TimeAgo } from "../_components/states";
-import { cap, formatScore, word } from "../_lib/format";
-import { getNews, getSwarmContext, type NewsItem } from "../_lib/queries";
+import { TargetChip } from "../_components/chips";
+import { Empty, Gate, PageHead, QueryErrors, RelatedLinks, TimeAgo } from "../_components/states";
+import { MILESTONE_LABEL, readMinutes, storyHref } from "../_components/story";
+import { cap, word } from "../_lib/format";
+import { getNews, getSwarmContext } from "../_lib/queries";
+import type { NewsRow } from "../_lib/types";
 
 export const metadata: Metadata = { title: "News" };
 
-const categories = [
-  { id: "all", label: "All updates" },
-  { id: "version", label: cap(word("versions")) },
-  { id: "buried", label: `${cap(word("ideas"))} ${word("buried")}` },
-  { id: "protocol", label: "Protocol" },
-  { id: "merged", label: "Merged pull requests" },
-] as const;
+const dayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
-function Story({ item }: { item: NewsItem }) {
-  let title;
-  let label;
-  let summary;
-  let target;
-  let reference;
-  let href;
-  switch (item.kind) {
-    case "version":
-      title = item.row.version;
-      label = cap(word("shipped"));
-      summary = item.row.notes;
-      target = item.row.target;
-      reference = <Ref value={item.row.pr} />;
-      href = `/swarm/versions#version-${item.row.id}`;
-      break;
-    case "buried":
-      title = item.row.idea;
-      label = cap(word("buried"));
-      summary = item.row.lesson;
-      target = item.row.target;
-      reference = <IssuePr issue={item.row.issue} pr={item.row.pr} />;
-      href = `/swarm/buried#buried-${item.row.id}`;
-      break;
-    case "protocol":
-      title = item.row.summary;
-      label = `Protocol ${item.row.version}`;
-      reference = <IssuePr issue={item.row.issue} pr={item.row.pr} />;
-      href = "/swarm/protocol#s-how-it-changes";
-      break;
-    case "merged":
-      title = item.item.title;
-      label = "Merged";
-      reference = <Ref value={item.item.number} />;
-  }
+function Meta({ story }: { story: NewsRow }) {
   return (
-    <li>
-      <article>
-        <div className="rp-card-meta">
-          <span className="rp-tag">{label}</span>
-          {target ? <TargetChip id={target} /> : null}
-          {reference}
-          <TimeAgo at={item.at} />
-        </div>
-        <h2>{href ? <Link href={href}>{title}</Link> : title}</h2>
-        {item.kind === "version" && item.row.score !== null ? (
-          <p><strong>{cap(word("score"))}</strong> {formatScore(item.row.score)}</p>
-        ) : null}
-        {summary ? <p>{summary}</p> : null}
-      </article>
-    </li>
+    <div className="rp-card-meta">
+      <span className="rp-tag">{MILESTONE_LABEL[story.milestone]}</span>
+      {story.target ? <TargetChip id={story.target} /> : null}
+      <span className="rp-mono">{story.version}</span>
+      <TimeAgo at={story.created_at} />
+      <span className="rp-soft">{readMinutes(story)} min read</span>
+    </div>
   );
 }
 
-export default async function NewsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+/** Earlier stories, newest first, under one heading per day. */
+function byDay(stories: NewsRow[]): Array<{ day: string; stories: NewsRow[] }> {
+  const days: Array<{ day: string; stories: NewsRow[] }> = [];
+  for (const story of stories) {
+    const day = dayFormat.format(new Date(story.created_at));
+    const last = days.at(-1);
+    if (last?.day === day) last.stories.push(story);
+    else days.push({ day, stories: [story] });
+  }
+  return days;
+}
+
+export default async function NewsPage() {
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
-  const params = await searchParams;
-  const category = categories.find(({ id }) => id === params.kind)?.id ?? "all";
-  const { items, github, errors } = await getNews(category === "all" ? undefined : category);
-  const githubError = !github.ok && github.reason === "error";
-  const incomplete = errors.length > 0 || githubError;
+  const { stories, errors } = await getNews();
+  const [lead, ...earlier] = stories;
 
   return (
     <>
       <PageHead
         title="News"
-        lede={`Follow ${word("versions")} ${word("shipped")}, ${word("ideas")} ${word("buried")}, protocol changes and merged pull requests.`}
+        lede={`Stories the swarm writes about its own milestones: a first ${word("version")}, a new best, a goal reached, an idea that came back. Each one is tied to a ${word("version")} the referee measured and links to it.`}
       />
-      <FilterBar label="Update type" options={categories.map(({ id, label }) => ({
-        label,
-        href: id === "all" ? "/swarm/news" : `/swarm/news?kind=${id}`,
-        current: id === category,
-      }))} />
       <QueryErrors errors={errors} />
-      {githubError ? (
-        <GithubProblem failure={github}>
-          <p className="rp-soft">Merged pull requests come from GitHub. Other updates come from swarm memory.</p>
-        </GithubProblem>
-      ) : null}
-      {items.length === 0 ? (
-        <Empty>
-          {incomplete ? "No updates could be shown for this view." : category === "all"
-            ? "No updates have been recorded yet." : "No updates match this category."}
-        </Empty>
+      {lead ? (
+        <>
+          <article className="rp-news-lead">
+            <Meta story={lead} />
+            <h2>
+              <Link href={storyHref(lead.id)}>{lead.headline}</Link>
+            </h2>
+            <p className="rp-lede">{lead.dek}</p>
+            <p>
+              <Link href={storyHref(lead.id)}>Read the story</Link>
+            </p>
+          </article>
+          {earlier.length > 0 ? (
+            <section aria-labelledby="s-earlier" className="rp-news-earlier">
+              <h2 id="s-earlier">Earlier</h2>
+              {byDay(earlier).map(({ day, stories: list }) => (
+                <div key={day}>
+                  <h3 className="rp-news-day">{day}</h3>
+                  <ol className="rp-cards">
+                    {list.map((story) => (
+                      <li key={story.id}>
+                        <article>
+                          <Meta story={story} />
+                          <h4>
+                            <Link href={storyHref(story.id)}>{story.headline}</Link>
+                          </h4>
+                          <p>{story.dek}</p>
+                        </article>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+            </section>
+          ) : null}
+        </>
       ) : (
-        <ol className="rp-cards">
-          {items.map((item) => (
-            <Story item={item} key={`${item.kind}-${item.kind === "merged" ? item.item.number : item.row.id}`} />
-          ))}
-        </ol>
+        <Empty>
+          {errors.length > 0
+            ? "No stories could be shown."
+            : `No stories yet. The swarm writes one when a ${word("version")} it ships is a milestone.`}
+        </Empty>
       )}
+      <RelatedLinks
+        links={[
+          { href: "/swarm/versions", label: `Every ${word("version")} ${word("shipped")}` },
+          { href: "/swarm/buried", label: `${cap(word("ideas"))} ${word("buried")}` },
+          { href: "/swarm/targets", label: cap(word("targets")) },
+        ]}
+      />
     </>
   );
 }

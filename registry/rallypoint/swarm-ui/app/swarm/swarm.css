@@ -905,6 +905,92 @@
   gap: 6px 14px;
 }
 
+/* News: stories the swarm writes about its own milestones. */
+.rp-news-lead {
+  border-block: 1px solid var(--rp-rule);
+  margin-block: 8px 32px;
+  padding-block: 24px;
+}
+
+.rp-news-lead h2 {
+  font-family: var(--rp-display);
+  font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.5rem);
+  line-height: 1.15;
+  margin: 12px 0 0;
+  max-width: 28ch;
+}
+
+.rp-news-lead h2 a,
+.rp-cards h3 a,
+.rp-cards h4 a {
+  color: inherit;
+  text-decoration-thickness: from-font;
+}
+
+.rp-news-earlier h2 {
+  margin-bottom: 8px;
+}
+
+.rp-news-day {
+  color: var(--rp-ink-soft);
+  font-size: 0.875rem;
+  letter-spacing: 0.04em;
+  margin: 24px 0 10px;
+  text-transform: uppercase;
+}
+
+.rp-cards h3,
+.rp-cards h4 {
+  font-size: 1.125rem;
+  line-height: 1.3;
+  margin: 8px 0 4px;
+}
+
+.rp-story {
+  max-width: 68ch;
+}
+
+.rp-story .rp-head h1 {
+  font-size: clamp(1.875rem, 1.3rem + 2vw, 2.875rem);
+  line-height: 1.12;
+}
+
+.rp-story-body {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.rp-story-body h2 {
+  font-size: 1.25rem;
+  margin: 28px 0 8px;
+}
+
+.rp-story-body h3 {
+  font-size: 1.0625rem;
+  margin: 20px 0 6px;
+}
+
+.rp-story-body p,
+.rp-story-body ul {
+  margin: 0 0 14px;
+}
+
+.rp-story-behind {
+  border-top: 1px solid var(--rp-rule);
+  margin-top: 32px;
+  padding-top: 16px;
+}
+
+.rp-story-behind h2 {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+
+.rp-story-behind ul {
+  margin: 0;
+  padding-left: 1.1em;
+}
+
 .rp-retro {
   border-top: 1px solid var(--rp-rule);
   padding-top: 12px;

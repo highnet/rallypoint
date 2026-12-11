@@ -20,7 +20,7 @@ requests, labels, reviews, merges. Swarm adds:
 
 | | Vanilla | Swarm |
 | --- | --- | --- |
-| Memory | GitHub history | Your own Supabase project: sessions, progress, retros, messages, results, versions, buried ideas, concepts |
+| Memory | GitHub history | Your own Supabase project: sessions, progress, retros, messages, results, versions, buried ideas, concepts, news |
 | Role choice | The orchestrator names the next role; each session takes one | `swarm next` picks it, finish-first: merger → fixer → reviewer → improver → worker → planner → janitor. A session the conductor dispatched names its job instead: `swarm prepare --role <role> [--target t] [--issue n] [--pr n]` |
 | Quality gate | Independent review | A referee first (`score`, `checks` or `review` mode), then independent review |
 | Learning | Improver on delivery metrics | Plus a retro from every session, buried ideas, and concepts ported across targets |
@@ -290,6 +290,17 @@ Not every swarm has a reward function.
 
 A change that loses is not merged. It is **buried** with its numbers and its
 lesson, so nobody retries it blindly.
+
+## News
+
+The swarm writes its own news. After `swarm ship`, the merger checks whether
+the version is a milestone: the first version of a target, a new best score
+by a clear margin, a goal the brief or plan names, or a buried idea that came
+back and won. If it is, the merger writes a short, plain-language story and
+publishes it with `swarm news`. Each story is tied to the shipped version, so
+it can only quote what the referee recorded. The dashboard's News page shows
+those stories and nothing else; versions, buried ideas and merged pull
+requests keep their own pages.
 
 ## Rules that do not bend
 

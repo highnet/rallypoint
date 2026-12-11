@@ -31,7 +31,7 @@ returns text[] language sql immutable set search_path = '' as $$
   select array[
     'swarm_sessions', 'swarm_progress', 'swarm_retros', 'swarm_messages',
     'swarm_results', 'swarm_versions', 'swarm_buried', 'swarm_concepts',
-    'swarm_concept_trials', 'swarm_protocol_changes'
+    'swarm_concept_trials', 'swarm_protocol_changes', 'swarm_news'
   ]
 $$;
 
@@ -65,6 +65,8 @@ begin
     return;
   end if;
   foreach t in array public.swarm_realtime_wanted() loop
+    -- A project on an older schema may not have every table yet: schema.sql adds it.
+    continue when to_regclass(format('public.%I', t)) is null;
     if not exists (
       select 1 from pg_publication_tables p
       where p.pubname = 'supabase_realtime' and p.schemaname = 'public' and p.tablename = t

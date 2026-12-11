@@ -89,7 +89,7 @@ export default async function RallypointPage() {
       <RelatedLinks links={[
         { href: "/swarm/fleet", label: "See who is working" },
         { href: "/swarm/protocol", label: "Read the delivery rules" },
-        { href: "/swarm/news?kind=merged", label: "Read merged updates" },
+        { href: "/swarm/news", label: "Read the swarm's news" },
       ]} />
     </>
   );

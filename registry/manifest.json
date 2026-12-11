@@ -480,6 +480,10 @@
           "target": "app/swarm/_components/fleet-graph.tsx"
         },
         {
+          "source": "swarm-ui/app/swarm/_components/kanban.tsx",
+          "target": "app/swarm/_components/kanban.tsx"
+        },
+        {
           "source": "swarm-ui/app/swarm/_components/live.tsx",
           "target": "app/swarm/_components/live.tsx"
         },
@@ -844,6 +848,10 @@
         {
           "source": "swarm-ui/app/swarm/_components/fleet-graph.tsx",
           "target": "swarm-ui/app/swarm/_components/fleet-graph.tsx"
+        },
+        {
+          "source": "swarm-ui/app/swarm/_components/kanban.tsx",
+          "target": "swarm-ui/app/swarm/_components/kanban.tsx"
         },
         {
           "source": "swarm-ui/app/swarm/_components/live.tsx",

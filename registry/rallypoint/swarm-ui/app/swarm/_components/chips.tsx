@@ -22,10 +22,10 @@ function labelText(hex: string): string {
   const clean = /^[0-9a-f]{6}$/i.test(hex) ? hex : "ededed";
   const channel = (offset: number) => {
     const c = parseInt(clean.slice(offset, offset + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   };
   const luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
-  return luminance > 0.179 ? "#1f2328" : "#ffffff";
+  return luminance > 0.179 ? "#000000" : "#ffffff";
 }
 
 /** A GitHub label, rendered the way GitHub renders it. */

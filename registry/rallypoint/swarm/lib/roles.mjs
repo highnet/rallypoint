@@ -22,7 +22,7 @@ export const DEFAULT_ROLE_ORDER = [
 
 export const ROLE_WHEN = {
   merger: "a pull request has an independent approve",
-  fixer: "a review asked for changes",
+  fixer: "a review or the merger's integration check asked for changes",
   reviewer: "a pull request waits for a verdict",
   improver: "enough retros have landed since the last protocol change",
   worker: "a claimable issue is open",
@@ -107,7 +107,12 @@ export const computeQueues = ({
       !referencedIssues(pr.body).some((number) => needsHuman(issuesByNumber.get(number))) &&
       inTarget(pr, target, issuesByNumber),
   );
-  const mergeable = openPulls.filter((pr) => names(pr).includes(approved));
+  // `status:changes-requested` beside `review:approved` means the merger's
+  // integration check refused the pull request: the approve still stands at
+  // its head, but combined with the current integration branch it fails. That
+  // pull request is the fixer's until the hand-off clears, not the merger's —
+  // otherwise finish-first would send merger after merger at the same refusal.
+  const mergeable = openPulls.filter((pr) => names(pr).includes(approved) && !names(pr).includes(changes));
   const fixable = openPulls.filter((pr) => names(pr).includes(changes));
   const reviewable = openPulls.filter((pr) => !names(pr).includes(approved) && !names(pr).includes(changes));
 

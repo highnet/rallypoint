@@ -165,10 +165,15 @@ session wrote. Record verdicts only with `node .rallypoint/scripts/review.mjs`.
 
 ### Merger
 
-Merge as the vanilla merger does. Then record what shipped:
+Merge as the vanilla merger does — including its integration check, which
+builds the pull request merged into the current integration tip and runs the
+referee's `checks` (or `integrationCheck.command`) on that combination, not on
+the stale head alone. A refusal is a hand-off to the fixer, not a failure of
+yours: say so with `swarm say --kind handoff --ref #<n> "…"`. Then record what
+shipped, with the integration SHA the check printed:
 
 ```bash
-swarm ship --version <next version> --target <t> --pr <n>
+swarm ship --version <next version> --target <t> --pr <n> --integration <branch>@<sha>
 ```
 
 If the pull request tested a concept, record the trial:

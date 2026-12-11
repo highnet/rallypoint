@@ -109,6 +109,11 @@
           "executable": true
         },
         {
+          "source": ".rallypoint/scripts/integration-check.mjs",
+          "target": ".rallypoint/scripts/integration-check.mjs",
+          "executable": true
+        },
+        {
           "source": ".rallypoint/scripts/janitor-pass.mjs",
           "target": ".rallypoint/scripts/janitor-pass.mjs",
           "executable": true
@@ -179,6 +184,10 @@
           "target": ".rallypoint/scripts/lib/improvement.mjs"
         },
         {
+          "source": ".rallypoint/scripts/lib/integration-check.mjs",
+          "target": ".rallypoint/scripts/lib/integration-check.mjs"
+        },
+        {
           "source": ".rallypoint/scripts/lib/git.mjs",
           "target": ".rallypoint/scripts/lib/git.mjs"
         },
@@ -213,6 +222,14 @@
         {
           "source": ".rallypoint/scripts/lib/request.mjs",
           "target": ".rallypoint/scripts/lib/request.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/lib/reservation-spec.mjs",
+          "target": ".rallypoint/scripts/lib/reservation-spec.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/lib/reserve.mjs",
+          "target": ".rallypoint/scripts/lib/reserve.mjs"
         },
         {
           "source": ".rallypoint/scripts/lib/review-exit-codes.mjs",
@@ -253,6 +270,11 @@
           "executable": true
         },
         {
+          "source": ".rallypoint/scripts/reserve.mjs",
+          "target": ".rallypoint/scripts/reserve.mjs",
+          "executable": true
+        },
+        {
           "source": ".rallypoint/scripts/sweep-released.mjs",
           "target": ".rallypoint/scripts/sweep-released.mjs",
           "executable": true
@@ -260,6 +282,11 @@
         {
           "source": ".rallypoint/scripts/unblock-cleared.mjs",
           "target": ".rallypoint/scripts/unblock-cleared.mjs",
+          "executable": true
+        },
+        {
+          "source": ".rallypoint/scripts/unblock-dependents.mjs",
+          "target": ".rallypoint/scripts/unblock-dependents.mjs",
           "executable": true
         },
         {

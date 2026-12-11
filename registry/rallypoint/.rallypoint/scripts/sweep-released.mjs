@@ -10,7 +10,8 @@
 // agent branch's delete after its merge is refused. This removes both for
 // good:
 //
-//  - every claim and session ref whose tip is a released marker, and
+//  - every claim, session, and reservation ref whose tip is a released
+//    marker, and
 //  - every `<branchPrefix><issue>-…` branch whose tip is the head of a merged
 //    pull request and which no open pull request uses. A branch with commits
 //    past its merged head is kept: that is work nobody has merged.
@@ -26,6 +27,7 @@ import process from "node:process";
 
 import { coordinationRefs, isReleasedMessage } from "./lib/git-data.mjs";
 import { loadConfig, resolveTransport } from "./lib/gh.mjs";
+import { reservationRefPrefix } from "./lib/reservation-spec.mjs";
 
 const dryRun = process.argv.includes("--dry-run");
 const config = loadConfig();
@@ -69,8 +71,8 @@ const remove = (ref, why) => {
   }
 };
 
-// Released claims and leases.
-const roots = [config.claimRefPrefix, config.sessionRefPrefix].map((prefix) =>
+// Released claims, leases, and reservations.
+const roots = [config.claimRefPrefix, config.sessionRefPrefix, reservationRefPrefix(config)].map((prefix) =>
   prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/") + 1) : prefix,
 );
 for (const root of new Set(roots)) {

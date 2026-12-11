@@ -27,13 +27,13 @@ table below, so no caller can mistake an absent prerequisite for a real verdict.
 gh auth login
 ```
 
-Claims and leases are git refs. A Claude Code cloud session's proxy also refuses
-GitHub's git-data writes (`git/refs`, `git/commits`), so there — or from the first
-such refusal anywhere — `lib/git-data.mjs` writes them with `git push` instead,
-keeping a create atomic (`--force-with-lease`). Those sessions cannot delete refs
-either: releasing a claim or lease moves it onto a `rallypoint: released` marker
-commit, which every read treats as absent, and an agent branch's delete after a
-merge is refused. `.rallypoint/scripts/sweep-released.mjs`, run daily by
+Claims, leases, and reservations are git refs. A Claude Code cloud session's
+proxy also refuses GitHub's git-data writes (`git/refs`, `git/commits`), so
+there — or from the first such refusal anywhere — `lib/git-data.mjs` writes them
+with `git push` instead, keeping a create atomic (`--force-with-lease`). Those
+sessions cannot delete refs either: releasing a claim, lease, or reservation
+moves it onto a `rallypoint: released` marker commit, which every read treats as
+absent, and an agent branch's delete after a merge is refused. `.rallypoint/scripts/sweep-released.mjs`, run daily by
 `.github/workflows/rallypoint-sweep.yml`, deletes both for good.
 `RALLYPOINT_GIT_DATA=push|api` pins the choice.
 
@@ -61,7 +61,7 @@ in `.rallypoint/config.json` — the defaults are:
 | `status:deferred` | `deferred` | A deliberate hold that will not clear on its own |
 | `needs:human` | `human` | Requires an owner decision or a protected action |
 | `review:approved` | `approved` | Reviewer verdict on a pull request |
-| `status:changes-requested` | `changesRequested` | A reviewer asked for changes and they are outstanding |
+| `status:changes-requested` | `changesRequested` | A reviewer, or the merger's integration check, asked for changes and they are outstanding |
 | `merged:unreviewed` | `mergedUnreviewed` | Merged without an approve verdict at its head |
 
 Priority is a separate `prio:p<n>` label, `p0` through `p9`. `claim.mjs` orders
@@ -94,7 +94,10 @@ Blocked-By: #41, #57
 
 That trailer is the only thing that brings the issue back automatically.
 `close-referenced-issues.mjs` removes the label when the last named issue
-closes, and `janitor-pass.mjs` backstops a blocker that closed some other way.
+closes, `unblock-dependents.mjs --issue <N>` does the same whenever `#N` closes
+(the merger runs it, and so does the `rallypoint-sweep` workflow on
+`issues: closed`, with a daily `--all` catch-up), and `janitor-pass.mjs`
+backstops anything those miss.
 The rule is all-or-nothing: an issue behind two dependencies is not queued the
 moment the first lands. `needs:human` vetoes the automatic removal — that is a
 judgement no automated writer may overrule — but the comment is still posted,
@@ -121,7 +124,7 @@ within its own boundary alone.
 | Tester | Its own filed gap | No | Finds the weakest coverage area and closes one gap. |
 | Fixer | No | No | Addresses review feedback on an existing pull request branch. |
 | Janitor | No | No | Repairs GitHub coordination state: stale claims, orphaned refs, leases. |
-| Merger | No | No | Verifies CI and the verdict, merges, and reconciles the claim. |
+| Merger | No | No | Verifies CI, the verdict, and the merge with the current integration tip; merges, and reconciles the claim. |
 | Improver | Its own filed change | Never own work | Proposes one measured change to a tunable role prompt, then keeps or reverts it on the evidence. |
 
 ## Atomic claims
@@ -149,6 +152,50 @@ lineage. Ordinary workers omit it.
 remote, pointing at the integration branch tip, so the claim is visible to a
 janitor on any host from its first minute. Check that branch out rather than
 inventing a name.
+
+### Reserving ordered identifiers
+
+Some files carry an identifier whose order matters — a database migration
+version is the usual one. Parallel workers each choosing "the next version" from
+the same integration branch choose the same one, and the clash only surfaces
+once every pull request is open. Declare such identifiers in
+`.rallypoint/config.json` and reserve them instead of inventing them:
+
+```json
+"reservations": [
+  { "name": "migration", "glob": "supabase/migrations/*.sql", "pattern": "^(\\d{14})_" }
+]
+```
+
+`glob` selects the files (wildcards in the last segment only); `pattern` is
+matched against each file's basename and its first capture group, all digits,
+is the value. `initial` (digits, optional) is handed out when nothing carries a
+value yet.
+
+```bash
+node .rallypoint/scripts/reserve.mjs --issue <N> --kind migration --agent-id <your-id>
+```
+
+It prints `RESERVED_VALUE`: one above the highest value on the integration
+branch, in any open pull request's files, and among existing reservations. The
+reservation is the ref `refs/heads/rallypoint-reservations/<kind>/<value>`
+(`reservationRefPrefix`), created atomically like a claim, so two workers
+reserving at once get distinct values. It is only made under a live claim, and
+it is released with that claim — by `release-claim.mjs`, `cleanup.mjs`, and
+`close-referenced-issues.mjs` — or by `reserve.mjs --release --issue <N>`.
+`reserve.mjs --sweep` (part of `janitor-pass.mjs`) reclaims one whose claim is
+gone, whose issue closed, or whose value has landed. `reserve.mjs --next --kind
+<name>` prints the next free value without reserving it, for a CI check that
+wants to name it in its error.
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Reserved (or released, swept, or printed) |
+| `1` | Usage error, or a kind that is not configured |
+| `2` | The issue holds no claim to reserve under |
+| `3` | A listing could not be established, so nothing was reserved or swept |
+| `4` | A commit or ref could not be written or deleted |
+| `5` | Every value tried was taken while this ran; try again |
 
 ### Releasing a claim
 
@@ -275,6 +322,83 @@ It refuses if the issue already has a claim comment, or if more than one open
 pull request references it. `--pull <n>` resolves the issue for you when the
 issue number is exactly what is missing.
 
+## Integration check before merging
+
+A verdict and a referee result both describe the pull request **at its own
+head**. That head was cut from an integration tip that may be several merges old
+by the time a merger reaches it, and two changes that are each green alone can
+be red together. So the merger does not merge the head it reviewed; it merges
+what will actually land — the head merged into the **current** integration tip —
+and only once that combination passes:
+
+```bash
+node .rallypoint/scripts/integration-check.mjs --pr <N> --merge
+```
+
+It fetches the tip and the head, builds their merge in a throwaway worktree,
+runs the check command on it, and then:
+
+| Code | Meaning | What happened |
+| --- | --- | --- |
+| `0` | The combination passed | With `--merge`: merged with `--match-head-commit <head>`, the verified SHA recorded |
+| `1` | Usage error | Nothing |
+| `2` | The head does not merge cleanly into the tip | Not merged; handed to the fixer |
+| `3` | The combination fails the check | Not merged; handed to the fixer |
+| `4` | Inconclusive (fetch, worktree, setup, or GitHub failed) | Nothing; report it |
+| `5` | The head or the tip moved while checking | Nothing; re-run |
+| `6` | Merges cleanly, but no check command is configured | With `--merge`: merged, recorded as untested |
+
+**The check command** is, in order: `--command "<cmd>"` (repeatable), then
+`integrationCheck` in `.rallypoint/config.json`, then a `checks`-mode Swarm
+referee in `.rallypoint/swarm.json` — the same commands every worker's referee
+runs. Nothing is guessed:
+
+```json
+"integrationCheck": {
+  "setup": "npm ci",
+  "command": ["npm test"],
+  "timeoutSeconds": 1800
+}
+```
+
+`setup` runs first in the fresh worktree (it has no `node_modules`, no build
+output). `command` is one command or a list; each must exit `0`.
+
+**Behind is not stale.** A pull request that is merely behind the integration
+branch, merges cleanly, and passes combined is merged as it is — no rebase, no
+re-review round. The approve stays bound to the head SHA it was recorded
+against, and `--match-head-commit` makes that exact head the one that merges.
+Updating the branch first would move the head and invalidate the verdict for no
+gain: the combination it would produce is the one this check already proved.
+
+**A refusal is a hand-off, not a verdict.** On `2` or `3` the pull request and
+its authoring issue get `status:changes-requested`, and a comment carries the
+failing output and the two SHAs. `review:approved` is left alone —
+`review.mjs` is its only writer — so a merger seeing both labels knows the
+approve stands but the combination does not; the Swarm's queues send that pull
+request to the fixer, not back to a merger. The fixer brings the branch up to
+date, pushes, and returns it to the queue:
+
+```bash
+node .rallypoint/scripts/integration-check.mjs --pr <N> --clear-hand-off
+```
+
+That removes only a label this check put there, and only once the head has
+moved past the one that failed; a reviewer's request-changes keeps its label.
+From there the ordinary rules apply: a push that only merged the integration
+branch in carries the approve forward (`10`), anything else needs a fresh
+review.
+
+**What was verified is recorded twice:** in a PR comment (a machine-readable
+`rallypoint:integration-check` block naming the head, `<branch>@<sha>` and the
+merge result) and in the merge commit's body as an
+`Integration-Verified: <branch>@<sha> (head <sha>)` trailer. A Swarm merger also
+passes it to `swarm ship --integration <branch>@<sha>`.
+
+The check never grants anything: it runs after `review.mjs check` has
+established an independent approve, never records a verdict, and never touches
+`review:approved`. A pass is necessary for a merge, never sufficient.
+
 ## Maintenance
 
 A janitor runs one pass rather than remembering four commands:
@@ -284,7 +408,8 @@ node .rallypoint/scripts/janitor-pass.mjs --agent-id <id> [--dry-run]
 ```
 
 It surveys, releases claims the evidence says are over, cleans closed-issue
-reservations, clears stale status labels, and sweeps expired leases — reporting
+reservations, clears stale status labels, sweeps orphaned ordered-identifier
+reservations, and sweeps expired leases — reporting
 each step's exit code so a partial pass cannot be mistaken for a clean one.
 
 The read-only survey behind it stands alone, and mutates nothing:

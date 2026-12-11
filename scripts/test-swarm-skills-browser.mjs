@@ -160,6 +160,7 @@ let server;
 try {
   await cp(join(source, "standalone"), fixture, { recursive: true });
   await cp(join(source, "app/swarm"), join(fixture, "app/swarm"), { recursive: true });
+  await cp(join(source, "../ui"), join(fixture, "app/_rallypoint"), { recursive: true });
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   execFileSync(npm, ["install", "--no-audit", "--no-fund"], {
     cwd: fixture,

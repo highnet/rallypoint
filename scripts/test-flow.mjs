@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
 
 const cwd = mkdtempSync(join(tmpdir(), "rp-flow-"));
@@ -25,6 +26,20 @@ try {
   run("mode swarm", 1);
   writeFileSync(join(cwd, "package.json"), JSON.stringify({ dependencies: { next: "16" } }));
   run("add flow-ui");
+  const { signals } = await import(pathToFileURL(join(cwd, "app/_rallypoint/delivery.ts")).href);
+  const marker = (verdict, reviewer, head, issued, extra = "") => ({
+    commit_id: "abc",
+    body: `<!-- rallypoint-review\nverdict: ${verdict}\nreviewer: ${reviewer}\nhead: ${head}\nissued: ${issued}\n${extra}-->`,
+  });
+  const status = (...reviews) => signals("abc", [], reviews, "github-user", ["worker"]).review;
+  const approval = marker("approve", "independent", "abc", "approve-1");
+  const dissent = marker("request-changes", "other", "abc", "change-1");
+  assert.equal(status(approval), "Approved");
+  assert.equal(status(marker("approve", "worker", "abc", "self")), "Awaiting review");
+  assert.equal(status(marker("approve", "independent", "old", "stale")), "Awaiting review");
+  assert.equal(status({ ...approval, body: approval.body + approval.body }), "Awaiting review");
+  assert.equal(status(dissent, approval), "Changes requested");
+  assert.equal(status(dissent, marker("approve", "independent", "abc", "ok", "supersedes: change-1\n")), "Approved");
   const dashboard = join(cwd, "app/_rallypoint/dashboard.tsx");
   const shared = readFileSync(dashboard, "utf8");
   run("mode classic --dry-run");

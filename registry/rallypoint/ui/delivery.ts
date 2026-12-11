@@ -1,3 +1,5 @@
+import { parseVerdicts, resolveApproval, unsupersededDissents } from './verdicts.mjs';
+
 export type Pull = {
   number: number;
   title: string;
@@ -13,26 +15,38 @@ export type Pull = {
   checks: string;
 };
 
-type Comment = { body: string | null; commit_id?: string; user?: { login: string } };
+export type Comment = {
+  body: string | null;
+  commit_id?: string;
+  submitted_at?: string;
+  user?: { login: string };
+};
 
-export const signals = (head: string, comments: Comment[], reviews: Comment[], owner: string) => {
+export const signals = (
+  head: string,
+  comments: Comment[],
+  reviews: Comment[],
+  owner: string,
+  workers: string[],
+) => {
   const marker = comments
     .filter((c) => c.user?.login === owner)
     .map((c) => c.body?.match(/^Rallypoint Flow · (Passed|Failed|Running) · ([a-f0-9]+)$/))
     .filter((match) => match?.[2] === head)
     .pop();
-  const verdict = reviews
-    .filter((r) => r.commit_id === head && r.body?.startsWith('<!-- rallypoint-review'))
-    .map((r) => r.body?.match(/^verdict:\s*(approve|request-changes)\s*$/m)?.[1])
-    .filter(Boolean)
-    .pop();
+  const recorded = reviews
+    .filter((r) => r.commit_id)
+    .map((r) => ({ body: r.body, commitId: r.commit_id, submittedAt: r.submitted_at }));
+  const latest = parseVerdicts(recorded)
+    .filter((r) => r.sha === head)
+    .at(-1);
+  const dissent = unsupersededDissents({ reviews: recorded, head });
+  const approved = resolveApproval({ reviews: recorded, head, worker: workers }).approved;
+  let review = 'Awaiting review';
+  if (dissent.length) review = 'Changes requested';
+  else if (approved && !workers.includes(latest?.dispatchedBy ?? '')) review = 'Approved';
   return {
-    review:
-      verdict === 'approve'
-        ? 'Approved'
-        : verdict === 'request-changes'
-          ? 'Changes requested'
-          : 'Awaiting review',
+    review,
     checks: marker?.[1] ?? 'Not reported',
   };
 };

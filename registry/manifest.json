@@ -478,6 +478,14 @@
           "target": "app/_rallypoint/delivery.ts"
         },
         {
+          "source": ".rallypoint/scripts/verdicts.mjs",
+          "target": "app/_rallypoint/verdicts.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/provenance.mjs",
+          "target": "app/_rallypoint/provenance.mjs"
+        },
+        {
           "source": "ui/github.ts",
           "target": "app/_rallypoint/github.ts"
         },
@@ -894,6 +902,14 @@
         {
           "source": "ui/delivery.ts",
           "target": "app/_rallypoint/delivery.ts"
+        },
+        {
+          "source": ".rallypoint/scripts/verdicts.mjs",
+          "target": "app/_rallypoint/verdicts.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/provenance.mjs",
+          "target": "app/_rallypoint/provenance.mjs"
         },
         {
           "source": "ui/github.ts",
@@ -1332,6 +1348,14 @@
         {
           "source": "ui/delivery.ts",
           "target": "swarm-ui/app/_rallypoint/delivery.ts"
+        },
+        {
+          "source": ".rallypoint/scripts/verdicts.mjs",
+          "target": "swarm-ui/app/_rallypoint/verdicts.mjs"
+        },
+        {
+          "source": ".rallypoint/scripts/provenance.mjs",
+          "target": "swarm-ui/app/_rallypoint/provenance.mjs"
         },
         {
           "source": "ui/github.ts",

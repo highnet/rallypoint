@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.18.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.17.1...rallypoint-v0.18.0) (2026-12-11)
+
+
+### Features
+
+* reserve ordered identifiers at claim time so parallel PRs cannot collide ([#159](https://github.com/highnet/rallypoint/issues/159)) ([4f53bca](https://github.com/highnet/rallypoint/commit/4f53bca689dd7a5920252010f660d4c2f62ce5dd))
+* show Rallypoint workflow as a Kanban board ([f8c32dd](https://github.com/highnet/rallypoint/commit/f8c32dde9b1ca144bc7c5376cc4458e259be72d7))
+* **swarm:** AI-written news about milestones ([58d3d34](https://github.com/highnet/rallypoint/commit/58d3d341e60c5d29fc4ee78137fef864abf1fe05))
+* **swarm:** AI-written news about milestones ([e0155bb](https://github.com/highnet/rallypoint/commit/e0155bbaa62b79ed6536de74fc7c935bf6b8a68e))
+* unblock dependents automatically when a blocker closes ([#154](https://github.com/highnet/rallypoint/issues/154)) ([2f0eade](https://github.com/highnet/rallypoint/commit/2f0eade05787b7e68a172304d8ad384c869727e4))
+* verify the merge with the current integration tip before merging ([#158](https://github.com/highnet/rallypoint/issues/158)) ([268f693](https://github.com/highnet/rallypoint/commit/268f693436dcfac2ec44848ba27853f89005f16f))
+
+
+### Bug Fixes
+
+* keep GitHub label text readable on Kanban cards ([a1630a9](https://github.com/highnet/rallypoint/commit/a1630a92ac0291c0c8d79249df3f02a02102a4c3))
+* raise syncRequest maxBuffer so large GitHub responses parse ([#152](https://github.com/highnet/rallypoint/issues/152)) ([9d026a8](https://github.com/highnet/rallypoint/commit/9d026a8914c79e1aec0c1f8144a8ca7f8b227e55)), closes [#151](https://github.com/highnet/rallypoint/issues/151)
+* **swarm-ui:** story renderer passes noUncheckedIndexedAccess ([c9b8844](https://github.com/highnet/rallypoint/commit/c9b884472a3501e50380903396dae5f2af55f686))
+
 ## [0.17.1](https://github.com/highnet/rallypoint/compare/rallypoint-v0.17.0...rallypoint-v0.17.1) (2026-12-01)
 
 

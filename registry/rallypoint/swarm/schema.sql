@@ -166,6 +166,19 @@ create table if not exists public.swarm_protocol_changes (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.swarm_news (
+  id bigint generated always as identity primary key,
+  target text,
+  version text not null,
+  milestone text not null check (milestone in ('first', 'record', 'goal', 'comeback', 'other')),
+  headline text not null,
+  dek text not null,
+  body text not null,
+  score double precision,
+  pr int,
+  created_at timestamptz not null default now()
+);
+
 -- Upgrades from earlier drafts of schema version 1.
 alter table public.swarm_results add column if not exists mode text not null default 'score';
 
@@ -177,6 +190,7 @@ create index if not exists swarm_messages_thread_idx on public.swarm_messages (t
 create index if not exists swarm_results_created_idx on public.swarm_results (created_at desc);
 create index if not exists swarm_versions_target_idx on public.swarm_versions (target, created_at desc);
 create index if not exists swarm_buried_created_idx on public.swarm_buried (created_at desc);
+create index if not exists swarm_news_created_idx on public.swarm_news (created_at desc);
 create index if not exists swarm_trials_concept_idx on public.swarm_concept_trials (concept_id, target);
 
 insert into public.swarm_settings (key, value) values
@@ -227,7 +241,7 @@ begin
   foreach t in array array[
     'swarm_settings', 'swarm_sessions', 'swarm_progress', 'swarm_retros',
     'swarm_messages', 'swarm_results', 'swarm_versions', 'swarm_buried',
-    'swarm_concepts', 'swarm_concept_trials', 'swarm_protocol_changes'
+    'swarm_concepts', 'swarm_concept_trials', 'swarm_protocol_changes', 'swarm_news'
   ] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists swarm_read on public.%I', t);
@@ -340,7 +354,7 @@ returns text[] language sql immutable set search_path = '' as $$
   select array[
     'swarm_sessions', 'swarm_progress', 'swarm_retros', 'swarm_messages',
     'swarm_results', 'swarm_versions', 'swarm_buried', 'swarm_concepts',
-    'swarm_concept_trials', 'swarm_protocol_changes'
+    'swarm_concept_trials', 'swarm_protocol_changes', 'swarm_news'
   ]
 $$;
 
@@ -374,6 +388,8 @@ begin
     return;
   end if;
   foreach t in array public.swarm_realtime_wanted() loop
+    -- A project on an older schema may not have every table yet: schema.sql adds it.
+    continue when to_regclass(format('public.%I', t)) is null;
     if not exists (
       select 1 from pg_publication_tables p
       where p.pubname = 'supabase_realtime' and p.schemaname = 'public' and p.tablename = t
@@ -485,7 +501,7 @@ as $$
   select p_table = any (array[
     'swarm_sessions', 'swarm_progress', 'swarm_retros', 'swarm_messages',
     'swarm_results', 'swarm_versions', 'swarm_buried', 'swarm_concepts',
-    'swarm_concept_trials', 'swarm_protocol_changes'
+    'swarm_concept_trials', 'swarm_protocol_changes', 'swarm_news'
   ])
 $$;
 

@@ -14,6 +14,7 @@ export const LIVE_TABLES = [
   "swarm_concepts",
   "swarm_concept_trials",
   "swarm_protocol_changes",
+  "swarm_news",
 ] as const;
 
 /**

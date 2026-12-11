@@ -17,9 +17,10 @@
 //    commit (a wrapper on the requested sha), because pushing a sha the remote
 //    already holds at that ref is a no-op success, not a refusal.
 //  - **Delete becomes release.** A coordination ref (`rallypoint-claims/…`,
-//    `rallypoint-sessions/…`) is moved, under a lease, onto a marker commit
-//    whose subject starts `rallypoint: released`. `hideReleased` makes every
-//    read treat it as absent, and the next create may take it over.
+//    `rallypoint-sessions/…`, `rallypoint-reservations/…`) is moved, under a
+//    lease, onto a marker commit whose subject starts `rallypoint: released`.
+//    `hideReleased` makes every read treat it as absent, and the next create
+//    may take it over.
 //    `sweep-released.mjs`, run where deletes are allowed, removes them for
 //    good. Any other ref (an agent branch) cannot be released, so deleting one
 //    throws by name rather than reporting a delete that did not happen.
@@ -97,10 +98,10 @@ export const gitDataRequest = (args) => {
 };
 
 /**
- * Whether a full ref name is a Rallypoint coordination ref: under the claim or
- * session prefix of `.rallypoint/config.json`.
+ * Whether a full ref name is a Rallypoint coordination ref: under the claim,
+ * session, or reservation prefix of `.rallypoint/config.json`.
  *
- * @param {{ claimRefPrefix?: string, sessionRefPrefix?: string }} [config]
+ * @param {{ claimRefPrefix?: string, sessionRefPrefix?: string, reservationRefPrefix?: string }} [config]
  * @returns {(ref: string) => boolean}
  */
 export const coordinationRefs = (config = {}) => {
@@ -108,7 +109,11 @@ export const coordinationRefs = (config = {}) => {
   // `rallypoint-claims/`.
   const root = (/** @type {string} */ prefix) =>
     prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/") + 1) : prefix;
-  const roots = [config.claimRefPrefix ?? "rallypoint-claims/issue-", config.sessionRefPrefix ?? "rallypoint-sessions/"]
+  const roots = [
+    config.claimRefPrefix ?? "rallypoint-claims/issue-",
+    config.sessionRefPrefix ?? "rallypoint-sessions/",
+    config.reservationRefPrefix ?? "rallypoint-reservations/",
+  ]
     .map(root)
     .filter(Boolean)
     .map((prefix) => `refs/heads/${prefix}`);
@@ -219,8 +224,10 @@ export const createGitDataEmulation = ({
 
       // A lease commit is unique already (dispatch time, head) and is the
       // record `lease.mjs` reads from the commit the ref points at, so it is
-      // pushed as itself; wrapping it would hide those trailers.
-      const unique = /^Rallypoint-Lease-Role:/m.test(git("log", "-1", "--format=%B", sha))
+      // pushed as itself; wrapping it would hide those trailers. A
+      // reservation commit (`reserve.mjs`) is the same: unique per value,
+      // issue, and agent, and read back from its trailers.
+      const unique = /^Rallypoint-(?:Lease-Role|Reservation-Name):/m.test(git("log", "-1", "--format=%B", sha))
         ? sha
         : commitTree(
             git("rev-parse", `${sha}^{tree}`),

@@ -79,6 +79,11 @@ const server = createServer((request, response) => {
     } else if (request.url === "/repos/o/r/git/refs" && request.method === "POST") {
       response.writeHead(422, { "Content-Type": "application/json" });
       response.end(JSON.stringify({ message: "Reference already exists" }));
+    } else if (request.url === "/large") {
+      // Larger than Node's 1 MiB default maxBuffer for execFileSync.
+      const items = Array.from({ length: 3000 }, (_, number) => ({ number, body: "x".repeat(1000) }));
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(items));
     } else if (request.url === "/plain") {
       response.writeHead(502, { "Content-Type": "text/html" });
       response.end("<h1>Bad gateway</h1>");
@@ -176,6 +181,13 @@ try {
     const sent = (await seenRequests()).find((entry) => entry.url === "/repos/o/r/git/refs");
     assert.equal(sent.headers["content-type"], "application/json");
     assert.deepEqual(JSON.parse(sent.body), { ref: "refs/heads/rallypoint-claims/issue-7", sha: "0".repeat(40) });
+  });
+
+  await test("a response larger than 1 MiB is parsed, not reported as unreachable", async () => {
+    const response = syncRequest({ token, baseUrl })({ method: "GET", path: "/large" });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.length, 3000);
+    assert.ok(JSON.stringify(response.body).length > 1024 * 1024);
   });
 
   await test("a non-JSON body is returned as text and an empty one as null", async () => {

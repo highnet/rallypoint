@@ -191,6 +191,22 @@ Never delete a lease ref by hand, and never release somebody else's with
 `--release`: that command refuses a lease held by another agent id precisely
 because deleting one re-opens a target while its session is still running.
 
+**Sweep ordered-identifier reservations in the same pass.** A worker reserves a
+migration version (or any kind under `reservations` in `.rallypoint/config.json`)
+with `reserve.mjs`, and the reservation is released with its claim. What a
+failed or skipped release leaves behind is collected here:
+
+```bash
+node .rallypoint/scripts/reserve.mjs --sweep [--dry-run]
+```
+
+It removes a reservation whose issue is closed, whose claim ref is gone, or
+whose value the integration branch already carries. A reservation it could not
+read, or whose issue or claim it could not check, is reported and left alone
+(exit `3`); exit `4` means a delete failed. `janitor-pass.mjs` runs this step
+for you. Never delete a reservation ref by hand while its claim is live: that
+re-opens a value a worker is about to use.
+
 `review.mjs record` exits `2` and refuses permanently when the pull request's linked issue has no Rallypoint claim comment, because it has no session to bind the verdict to. When that issue already has exactly one open pull request against it -- work genuinely happened, just outside the claim flow -- attach the missing comment rather than letting a human hand-edit GitHub state:
 
 ```bash

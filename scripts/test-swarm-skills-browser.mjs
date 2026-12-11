@@ -43,6 +43,13 @@ const version = {
   id: 11, target: "main", version: "v1.2.3", score: 9, pr: 43,
   commit_sha: "23456789", notes: "Consolidated the checks.", created_at: "2026-05-03T00:00:00Z",
 };
+const story = {
+  id: 13, target: "main", version: "v1.2.3", milestone: "record", score: 9, pr: 43,
+  headline: "The checks run in one pass and the score reaches 9",
+  dek: "Consolidating the checks gave the best score yet.",
+  body: "## What happened\n\nThe checks now run **once**.\n\n## The evidence\n\n- score 9 on #43",
+  created_at: "2026-05-05T00:00:00Z",
+};
 const burial = {
   id: 12, target: "main", idea: "Precompute on every request", issue: 44, pr: null,
   concept: "reuse-work", reason: "Extra work per request", lesson: "Cache between requests.",
@@ -79,6 +86,13 @@ const mock = createServer((request, response) => {
     response.end(JSON.stringify([
       { id: 1, concept_id: "reuse-work", target: "main", outcome: "gained", delta: 4, ref: "#42", created_at: "2026-05-02T00:00:00Z" },
     ]));
+  } else if (pathname.endsWith("/swarm_news")) {
+    if (resultsState === "unavailable") {
+      response.statusCode = 503;
+      response.end(JSON.stringify({ message: "Fixture results outage" }));
+    } else {
+      response.end(JSON.stringify(resultsState === "empty" ? [] : [story]));
+    }
   } else if (pathname.endsWith("/swarm_versions") || pathname.endsWith("/swarm_buried")) {
     if (resultsState === "unavailable") {
       response.statusCode = 503;
@@ -314,11 +328,13 @@ try {
     await assertAccessible();
   }
   await page.goto(`${origin}/swarm/news`);
-  const filters = page.getByRole("navigation", { name: "Update type" });
-  await filters.getByRole("link", { name: "Versions", exact: true }).press("Enter");
-  await page.waitForURL(`${origin}/swarm/news?kind=version`);
+  await page.getByRole("link", { name: story.headline, exact: true }).first().press("Enter");
+  await page.waitForURL(`${origin}/swarm/news/${story.id}`);
+  await page.getByRole("heading", { name: "The evidence", level: 2 }).waitFor();
+  await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+  await assertAccessible();
   await page.getByRole("link", { name: "v1.2.3", exact: true }).press("Enter");
-  await page.waitForURL(`${origin}/swarm/versions#version-11`);
+  await page.waitForURL(`${origin}/swarm/versions`);
   await page.locator("#version-11").getByRole("link", { name: "#43", exact: true }).waitFor();
   await page.goto(`${origin}/swarm/buried#buried-12`);
   await page.locator("#buried-12 summary").press("Enter");
@@ -326,8 +342,8 @@ try {
   await page.getByText("Cache between requests.", { exact: true }).waitFor();
 
   resultsState = "empty";
-  await page.goto(`${origin}/swarm/news?kind=version`);
-  await page.getByText("No updates match this category.", { exact: true }).waitFor();
+  await page.goto(`${origin}/swarm/news`);
+  await page.getByText(/^No stories yet\./).waitFor();
   await page.goto(`${origin}/swarm/versions`);
   await page.getByText("Nothing shipped yet.", { exact: false }).waitFor();
   resultsState = "unavailable";

@@ -165,14 +165,47 @@ session wrote. Record verdicts only with `node .rallypoint/scripts/review.mjs`.
 
 ### Merger
 
-Merge as the vanilla merger does. Then record what shipped:
+Merge as the vanilla merger does — including its integration check, which
+builds the pull request merged into the current integration tip and runs the
+referee's `checks` (or `integrationCheck.command`) on that combination, not on
+the stale head alone. A refusal is a hand-off to the fixer, not a failure of
+yours: say so with `swarm say --kind handoff --ref #<n> "…"`. Then record what
+shipped, with the integration SHA the check printed:
 
 ```bash
-swarm ship --version <next version> --target <t> --pr <n>
+swarm ship --version <next version> --target <t> --pr <n> --integration <branch>@<sha>
 ```
 
 If the pull request tested a concept, record the trial:
 `swarm concept trial <id> --target <t> --outcome gained --delta <d> --ref #<n>`.
+
+Then decide whether the version is **news**. A story is due when what just
+shipped is a milestone a newcomer would care about:
+
+- `first`: the first version shipped on a target.
+- `record`: in `score` mode, a new best for the target by at least twice the
+  measure's `margin` (any new best when the margin is 0).
+- `goal`: it meets a goal the brief, `GOALS.md` or the plan names: a launch,
+  a capability now live end to end, a number reached.
+- `comeback`: it ships an idea that was buried before.
+
+Nothing else is required; `other` is for a rare result the swarm should
+still hear about. Routine fixes, refactors and chores are never news. When a
+story is due, write it and publish it:
+
+```bash
+swarm news --version <the version you shipped> --target <t> --milestone <kind> \
+  --headline "<one sentence on what changed, for a newcomer>" \
+  --dek "<one or two sentences: the number and why it matters>" \
+  --body-file <story.md>
+```
+
+The body is Markdown, under about 300 words: `## What happened` (the idea in
+everyday words before its name, one idea per paragraph) and `## The
+evidence` (the referee's numbers exactly as recorded, the pull request, and
+any buried attempt that led here). Played, not claimed: never a number the
+referee did not record, never hype, and never about the tooling behind the
+agents. `swarm news` refuses a version `swarm ship` did not record.
 
 ## 4. End with a retro
 

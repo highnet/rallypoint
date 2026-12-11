@@ -273,8 +273,12 @@ export const issueBranches = (gh, repository, config, issue) => {
  * `isDependabotAuthor` in `provenance.mjs` recognises by authorship rather than
  * by branch name. Every other caller ignores the field.
  *
+ * `labels` is requested for the same report's `needsFixer`, which must see an
+ * integration-check hand-off (`review:approved` beside
+ * `status:changes-requested`) that no review verdict records.
+ *
  * @param {(...args: string[]) => string} gh
- * @returns {Lookup<{ number: number, headRefName: string, headRefOid: string, body: string | null, updatedAt: string, author?: unknown }>}
+ * @returns {Lookup<{ number: number, headRefName: string, headRefOid: string, body: string | null, updatedAt: string, author?: unknown, labels?: { name?: string }[] }>}
  */
 export const openPullRequests = (gh) =>
   listing(
@@ -287,7 +291,7 @@ export const openPullRequests = (gh) =>
         "--limit",
         String(PAGE),
         "--json",
-        "number,headRefName,headRefOid,body,updatedAt,author",
+        "number,headRefName,headRefOid,body,updatedAt,author,labels",
       ),
     "open pull requests",
   );
@@ -1299,10 +1303,38 @@ export const releaseOrphanedReservation = ({
  *   stdout?: (line: string) => void,
  *   stderr?: (line: string) => void,
  *   now?: () => number,
+ *   afterRelease?: (released: { issue: string }) => void,
  * }} input
  * @returns {number} Process exit code.
  */
-export const releaseClaim = ({
+export const releaseClaim = ({ afterRelease = () => {}, ...input }) => {
+  const code = releaseClaimOnly(input);
+  const { issue, dryRun } = parseArgs(input.argv);
+
+  // What hangs off the claim goes with it — today the issue's ordered-identifier
+  // reservations (`reserve.mjs`). Only after a real release, and outside every
+  // ordering rule above: it cannot half-release the claim, and anything it
+  // leaves behind `reserve.mjs --sweep` reclaims, so it never changes this exit
+  // code.
+  if (code === EXIT.ok && !dryRun && issue) {
+    try {
+      afterRelease({ issue });
+    } catch (error) {
+      (input.stderr ?? console.error)(
+        `Released #${issue}, but what hangs off its claim could not be released (${describeError(error)}); \`reserve.mjs --sweep\` reclaims it.`,
+      );
+    }
+  }
+  return code;
+};
+
+/**
+ * The claim release itself, without what `releaseClaim` hangs off it.
+ *
+ * @param {Omit<Parameters<typeof releaseClaim>[0], "afterRelease">} input
+ * @returns {number} Process exit code.
+ */
+const releaseClaimOnly = ({
   argv,
   config,
   gh,

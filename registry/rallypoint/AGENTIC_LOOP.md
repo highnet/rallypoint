@@ -2,6 +2,23 @@
 
 This repository coordinates humans and coding agents exclusively through GitHub issues, branches, pull requests, labels, and reviews.
 
+<!-- rallypoint-mode -->
+## Active mode
+
+Read `.rallypoint/mode` before selecting work. When absent, use Swarm if
+`.rallypoint/swarm.json` exists and Classic otherwise. Stop on unknown modes.
+Keep the hard rules below in every mode. Mode instructions take precedence
+over Classic role selection and handoffs.
+
+- **classic** follows the role prompts below.
+- **flow** follows `FLOW.md` for ownership, review and delivery.
+- **swarm** follows `SWARM.md` and the installed Swarm skills, including the referee.
+
+Stop starting work when the mode changes. Finish or explicitly hand off
+in-flight work under its original gates before switching. Never use a switch
+to bypass pending checks or a Swarm referee.
+<!-- /rallypoint-mode -->
+
 ## Start every session
 
 1. Read `docs/AGENT_LOOP.md`.

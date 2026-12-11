@@ -11,7 +11,48 @@ the protocol itself: it measures how delivery went, proposes one change to one
 role prompt, and keeps or reverts it on equal before/after samples, with the
 reviewer's and merger's prompts and every script frozen to it.
 
-## Install
+## Choose a workflow
+
+| Mode | Installation | Delivery |
+| --- | --- | --- |
+| Classic | `rallypoint add loop` | Specialist roles with explicit handoffs |
+| Flow | `rallypoint add flow` | One owner, concurrent local checks and independent review, automatic merge |
+| Swarm | `rallypoint add swarm` after Classic or Flow | Shared Supabase memory, a referee and a conductor |
+
+## Rallypoint Flow
+
+Flow is the recommended starting point. Run `npx rallypoint@latest add flow` and, on a fresh repository,
+`npx rallypoint@latest init`. Set trusted local commands in
+`.rallypoint/flow.json` (defaults to `npm test`). Flow needs GitHub and
+two independent sessions. No Actions runner, Supabase or conductor is required.
+
+- Start an independent reviewer in a separate checkout with `rallypoint flow next`.
+- The owner claims an issue, pushes and opens the PR, then runs
+  `rallypoint flow watch --pr 42`. Keep the watcher running. It polls every
+  15 seconds for up to an hour after validation. The owner handles feedback
+  and restarts it after a push. An approval at the current SHA, successful
+  local checks and a clean GitHub merge state trigger a head-pinned merge.
+- Follow [FLOW.md](registry/rallypoint/flow/FLOW.md) for check-ins, exceptions
+  and cleanup. Status comments inform other agents and expire from the graph
+  after ten minutes of silence. They never authorize a merge.
+
+Run `rallypoint mode` to inspect the active mode. Installing Flow or Swarm
+for the first time selects it. Finish work and stop watchers before switching.
+Use `rallypoint mode classic`, `rallypoint mode flow` or `rallypoint mode swarm`
+to switch installed modes. Commit `.rallypoint/mode` to share the choice.
+Switching preserves configuration, roles and memory. Older installations
+also get a mode-selection block in AGENTIC_LOOP.md on first selection.
+
+### Shared Next.js components
+
+Install `rallypoint add flow-ui` in an App Router project, then mount
+`DeliveryDashboard` from `app/_rallypoint/dashboard` inside the host's
+authorized server page, under Suspense. Configure `RALLYPOINT_GITHUB_REPO`
+and a server-only `RALLYPOINT_GITHUB_TOKEN` for private repos. Swarm UI ships
+the same files. `githubFleet` updates the existing graph's work items and
+`activeAgents` maps `readSignals` check-ins to its agent nodes.
+
+## Install Classic
 
 Inspect the first-party registry item:
 

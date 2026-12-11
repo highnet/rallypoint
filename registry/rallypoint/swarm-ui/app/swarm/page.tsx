@@ -1,3 +1,7 @@
+import { DeliveryDashboard } from "../_rallypoint/dashboard";
+import { projectMode } from "../_rallypoint/mode";
+import { FlowFleet } from "./_components/flow-fleet";
+import { readGithubRepo } from "./_lib/github";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -92,6 +96,14 @@ function measureLine(data: ProgressData): ReactNode {
 export default async function ProgressPage() {
   const context = await getSwarmContext();
   if (context.state !== "ok") return <Gate context={context} />;
+  const mode = projectMode("swarm");
+  if (mode !== "swarm") {
+    return <>
+      <h1>{swarmConfig.project.name}</h1>
+      <DeliveryDashboard repo={readGithubRepo() ?? ""} mode={mode === "flow" ? "Flow" : "Classic"} branch={swarmConfig.integrationBranch} />
+      <FlowFleet />
+    </>;
+  }
   const [data, summary] = await Promise.all([getProgress(context.settings), getTargets()]);
   const { measure } = swarmConfig;
   const title = data.goal.title || swarmConfig.project.name;

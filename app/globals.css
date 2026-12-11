@@ -2560,16 +2560,18 @@ a.role-cell:hover span {
 
 /* ───────────────────────── Rallypoint Swarm ───────────────────────── */
 
-/* Two-tier choice under the hero */
+/* Workflows under the hero */
 
 .tiers {
   border-top: 2px solid var(--ink);
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: var(--s-7);
 }
 
 .tier {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   display: grid;
   gap: var(--s-3);
@@ -2632,7 +2634,14 @@ a.role-cell:hover span {
   gap: var(--s-2) var(--s-5);
 }
 
-@media (max-width: 767px) {
+@media (min-width: 1081px) {
+  .tier-flow {
+    border-left: 1px solid var(--ink);
+    padding-left: var(--s-5);
+  }
+}
+
+@media (max-width: 1080px) {
   .tiers {
     grid-template-columns: 1fr;
   }

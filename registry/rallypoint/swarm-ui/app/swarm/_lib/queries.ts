@@ -452,15 +452,16 @@ export type FleetGraphData = {
  * buried ideas and protocol changes, plus GitHub's issues and pull requests.
  * Any read may fail; the graph then draws what the others returned.
  */
-export async function getFleetGraph(fleet: Promise<FleetRow[]>): Promise<FleetGraphData> {
+export async function getFleetGraph(fleet: Promise<FleetRow[]>, githubOnly = false): Promise<FleetGraphData> {
+  const history: typeof selectRows = githubOnly ? async () => ({ ok: true, data: [] }) : selectRows;
   const errors: Errors = [];
   const [sessions, progress, results, versions, buried, changes, github, defaultBranch, liveSessions] = await Promise.all([
-    selectRows("swarm_sessions", { order: "started_at.desc", limit: 500 }),
-    selectRows("swarm_progress", { order: "created_at.desc", limit: 1000 }),
-    selectRows("swarm_results", { order: "created_at.desc", limit: 500 }),
-    selectRows("swarm_versions", { order: "created_at.desc", limit: 500 }),
-    selectRows("swarm_buried", { order: "created_at.desc", limit: 300 }),
-    selectRows("swarm_protocol_changes", { order: "created_at.desc", limit: 200 }),
+    history("swarm_sessions", { order: "started_at.desc", limit: 500 }),
+    history("swarm_progress", { order: "created_at.desc", limit: 1000 }),
+    history("swarm_results", { order: "created_at.desc", limit: 500 }),
+    history("swarm_versions", { order: "created_at.desc", limit: 500 }),
+    history("swarm_buried", { order: "created_at.desc", limit: 300 }),
+    history("swarm_protocol_changes", { order: "created_at.desc", limit: 200 }),
     getGithubItems(),
     swarmConfig.integrationBranch ? Promise.resolve(null) : readDefaultBranch(),
     fleet,

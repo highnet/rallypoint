@@ -1,0 +1,4 @@
+{
+  "checks": ["npm test"],
+  "timeoutSeconds": 1800
+}

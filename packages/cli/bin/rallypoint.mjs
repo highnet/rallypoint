@@ -6,6 +6,7 @@ import {
   access,
   chmod,
   mkdir,
+  rename,
   readFile,
   writeFile,
 } from "node:fs/promises";
@@ -41,6 +42,8 @@ ${strong("Usage")}
   rallypoint view <item>
   rallypoint add <item> [--dry-run] [--force] [--cwd <path>]
   rallypoint init [--dry-run] [--cwd <path>]
+  rallypoint mode [classic|flow|swarm] [--dry-run] [--cwd <path>]
+  rallypoint flow next | flow watch --pr <N>   (after "add flow")
   rallypoint swarm connect [--url <url>] [--key <key>] [--generate] [--no-db]
   rallypoint swarm <command> [...]      (after "add swarm"; try "swarm help")
 
@@ -49,7 +52,10 @@ ${strong("Registry")}
   RALLYPOINT_REGISTRY_URL or pass --registry <url> to inspect
   and install from another Rallypoint-compatible endpoint.
 
-${strong("Swarm")}
+${strong("Modes")}
+  Classic uses "add loop". For an owner-led workflow, run
+  "add flow" and "init". Independent review runs alongside local checks.
+
   The next tier: "add swarm" after "add loop" adds shared memory in your own
   Supabase, a referee, retros and a conductor. "add swarm-ui" scaffolds the
   swarm's routes into an existing Next.js app; "add swarm-dashboard" creates
@@ -164,6 +170,16 @@ async function addItem(name) {
   const dryRun = has("--dry-run");
   const force = has("--force");
 
+  // Flow can bootstrap Classic on a fresh checkout. Plan both in one pass so
+  // a conflict in either product stops the installation before any writes.
+  if (name === "flow" && !(await exists(resolve(cwd, INSTALL_MARKERS.loop)))) {
+    const loop = await loadItem("loop");
+    verifyItem(loop);
+    item = { ...item, requires: [], files: [...loop.files, ...item.files] };
+  }
+  const activate = ["flow", "swarm"].includes(name) &&
+    !(await exists(resolve(cwd, INSTALL_MARKERS[name])));
+
   for (const required of item.requires ?? []) {
     const marker = INSTALL_MARKERS[required];
     if (marker && !(await exists(resolve(cwd, marker))) && !force) {
@@ -190,7 +206,7 @@ async function addItem(name) {
       files: item.files.map((file) => ({ ...file, path: moved(file.path) })),
       generate: item.generate ? { ...item.generate, out: moved(item.generate.out) } : item.generate,
     };
-    console.log(muted("src/app detected: installing the swarm routes under src/app/swarm"));
+    console.log(muted("src/app detected: installing components under src/app"));
   }
 
   const changes = [];
@@ -255,6 +271,7 @@ async function addItem(name) {
       : `\n${green("Campaign ready.")} ${written} files written, ${unchanged} already current${skipped ? `, ${skipped} left untouched` : ""}.`,
   );
 
+  if (activate) await selectMode(cwd, name, dryRun);
   await dependencyHint(item, cwd, dryRun);
 
   if (item.generate && !dryRun) {
@@ -273,8 +290,48 @@ async function addItem(name) {
 // What proves an item is already installed in a repository.
 const INSTALL_MARKERS = {
   loop: ".rallypoint/config.json",
+  flow: ".rallypoint/scripts/flow.mjs",
   swarm: ".rallypoint/swarm.json",
 };
+
+const modeFiles = {
+  classic: [],
+  flow: [INSTALL_MARKERS.flow, "FLOW.md", ".rallypoint/flow.json"],
+  swarm: [INSTALL_MARKERS.swarm, ".rallypoint/swarm/swarm.mjs", "SWARM.md"],
+};
+
+async function selectMode(cwd, requested, dryRun) {
+  const marker = resolve(cwd, ".rallypoint/mode");
+  const mode = requested ?? (await exists(marker)
+    ? (await readFile(marker, "utf8")).trim()
+    : await exists(resolve(cwd, INSTALL_MARKERS.swarm)) ? "swarm" : "classic");
+  if (!Object.hasOwn(modeFiles, mode)) throw new Error("Choose classic, flow or swarm.");
+  if (!dryRun || command === "mode") {
+    for (const path of [INSTALL_MARKERS.loop, "AGENTIC_LOOP.md", ".rallypoint/scripts/review.mjs", ...modeFiles[mode]]) {
+      if (!(await exists(resolve(cwd, path)))) {
+        throw new Error(`Missing ${path}. Run rallypoint add ${modeFiles[mode].includes(path) ? mode : "loop"} first.`);
+      }
+    }
+  }
+  if (requested && !dryRun) {
+    // Older Classic installs predate the selector. Preserve every local rule.
+    const protocol = resolve(cwd, "AGENTIC_LOOP.md");
+    const content = await readFile(protocol, "utf8");
+    if (!content.includes("<!-- rallypoint-mode -->")) {
+      const loop = await loadItem("loop");
+      verifyItem(loop);
+      const template = loop.files.find((file) => file.path === "AGENTIC_LOOP.md").content;
+      const start = template.indexOf("<!-- rallypoint-mode -->");
+      const end = template.indexOf("<!-- /rallypoint-mode -->");
+      if (start < 0 || end < start) throw new Error("Registry lacks mode instructions.");
+      await writeFile(protocol, template.slice(start, end + "<!-- /rallypoint-mode -->".length) + "\n\n" + content);
+    }
+    const temp = marker + "." + randomBytes(8).toString("hex");
+    await writeFile(temp, mode + "\n", { flag: "wx" });
+    await rename(temp, marker);
+  }
+  console.log(`${dryRun && requested ? "Would select" : "Rallypoint mode:"} ${mode}`);
+}
 
 async function hasNextApp(cwd) {
   try {
@@ -342,9 +399,9 @@ async function generateFor(item, cwd) {
   }
 }
 
-function forwardToSwarm() {
+function forwardRuntime(path) {
   const cwd = resolve(value("--cwd") || process.cwd());
-  const runtime = resolve(cwd, ".rallypoint/swarm/swarm.mjs");
+  const runtime = resolve(cwd, path);
   const result = spawnSync(process.execPath, [runtime, ...args.slice(1)], { cwd, stdio: "inherit" });
   if (result.error || result.status === null) {
     throw new Error(`could not run ${runtime}${result.error ? `: ${result.error.message}` : ""}`);
@@ -827,9 +884,17 @@ try {
     if (!(await exists(resolve(value("--cwd") || process.cwd(), ".rallypoint/swarm/swarm.mjs")))) {
       throw new Error(`Rallypoint Swarm is not installed here. Run “rallypoint add swarm” after “rallypoint add loop”.`);
     }
-    forwardToSwarm();
+    forwardRuntime(".rallypoint/swarm/swarm.mjs");
+  } else if (command === "flow") {
+    const path = ".rallypoint/scripts/flow.mjs";
+    if (!(await exists(resolve(value("--cwd") || process.cwd(), path)))) {
+      throw new Error("Run rallypoint add flow first.");
+    }
+    forwardRuntime(path);
   } else if (has("--version") || has("-v")) {
     console.log(VERSION);
+  } else if (command === "mode") {
+    await selectMode(resolve(value("--cwd") || process.cwd()), itemName?.startsWith("-") ? undefined : itemName, has("--dry-run"));
   } else if (command === "list") {
     await listItems();
   } else if (command === "view" && itemName) {

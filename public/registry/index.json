@@ -9,6 +9,15 @@
       "fileCount": 67
     },
     {
+      "name": "flow",
+      "version": "0.1.0",
+      "description": "Rallypoint Flow. One owner from claim through merge, with independent review alongside CI.",
+      "requires": [
+        "loop"
+      ],
+      "fileCount": 3
+    },
+    {
       "name": "swarm",
       "version": "0.4.1",
       "description": "Rallypoint Swarm: shared memory in your own Supabase, self-picking roles, a referee (score, checks or review), retros, buried ideas, concepts, genesis and a conductor loop. Install after loop.",
@@ -18,13 +27,22 @@
       "fileCount": 30
     },
     {
+      "name": "flow-ui",
+      "version": "0.1.0",
+      "description": "Shared Next.js delivery dashboard. Mount DeliveryDashboard behind your application access gate.",
+      "requires": [
+        "flow"
+      ],
+      "fileCount": 8
+    },
+    {
       "name": "swarm-ui",
       "version": "0.3.1",
       "description": "The swarm UI route scaffold, installed into an existing Next.js App Router app (the UI is the product): Progress, News, Targets, Results, Versions, Ideas buried, Fleet, Sessions, Rallypoint, Board, Messages, How it works, Protocol, Concepts, Skills. Read-only. Generates a project-owned app/swarm/swarm.config.ts.",
       "requires": [
         "swarm"
       ],
-      "fileCount": 89
+      "fileCount": 98
     },
     {
       "name": "swarm-dashboard",
@@ -33,7 +51,7 @@
       "requires": [
         "swarm"
       ],
-      "fileCount": 97
+      "fileCount": 106
     }
   ]
 }

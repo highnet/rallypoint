@@ -33,7 +33,7 @@
       "requires": [
         "flow"
       ],
-      "fileCount": 10
+      "fileCount": 12
     },
     {
       "name": "swarm-ui",
@@ -42,7 +42,7 @@
       "requires": [
         "swarm"
       ],
-      "fileCount": 100
+      "fileCount": 102
     },
     {
       "name": "swarm-dashboard",
@@ -51,7 +51,7 @@
       "requires": [
         "swarm"
       ],
-      "fileCount": 108
+      "fileCount": 110
     }
   ]
 }

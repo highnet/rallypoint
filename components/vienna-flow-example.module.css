@@ -1,0 +1,11 @@
+.example { container-type: inline-size; border: 1px solid var(--rule); padding: clamp(1rem, 3vw, 2rem); min-width: 0; }
+.caption { font-size: .85rem; font-weight: 700; }
+.graph { border-left: 2px solid currentColor; padding-left: 1rem; margin: 1.5rem 0; }
+.canvas { height: 360px; width: 100%; }
+.root { font-weight: 700; }
+.root span { font-weight: 400; margin-left: .5rem; }
+.graph ul { list-style: none; padding: 0; display: grid; gap: .75rem; }
+.graph li { display: grid; gap: .2rem; border: 1px solid var(--rule); padding: .8rem; overflow-wrap: anywhere; }
+.graph button { text-align: left; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.graph button[aria-pressed="true"] { text-decoration-thickness: .2em; }
+.graph code, .graph small { font-size: .85rem; }

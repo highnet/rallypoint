@@ -21,6 +21,7 @@ import { SwarmMechanism } from "@/components/swarm-mechanism";
 import { SwarmTiers } from "@/components/swarm-tiers";
 import { LabelTable, StateLines } from "@/components/state-lines";
 import { SiteFooter } from "@/components/site-footer";
+import { ViennaFlowExample } from "@/components/vienna-flow-example";
 import { arenaUrl, swarmCommands } from "@/lib/swarm";
 
 const heroCommand = "npx rallypoint@latest add flow";
@@ -65,6 +66,20 @@ export default function Home() {
               </>
             }
           />
+        </section>
+
+        <section aria-labelledby="vienna-flow-title" className="band band-rule" id="vienna-flow">
+          <div className="band-inner">
+            <div className="section-head">
+              <h2 id="vienna-flow-title">From claim to merge with Flow.</h2>
+              <p>Relaunch Vienna uses Flow to coordinate changes through GitHub. In this example,
+                one owner claims a task, opens a branch and runs checks while an independent reviewer
+                examines the same change. The owner addresses feedback; Flow merges the reviewed commit
+                after the checks pass. The example below uses fictional data.</p>
+            </div>
+            <ViennaFlowExample />
+            <p><Link className="text-link" href="/docs#flow">Read the Flow guide <ArrowRight aria-hidden="true" /></Link></p>
+          </div>
         </section>
 
         <section aria-labelledby="claim-title" className="band band-yellow" id="claim">

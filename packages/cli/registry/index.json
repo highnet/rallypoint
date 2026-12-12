@@ -15,7 +15,7 @@
       "requires": [
         "loop"
       ],
-      "fileCount": 3
+      "fileCount": 4
     },
     {
       "name": "swarm",

@@ -22,6 +22,11 @@ try {
   run("add flow --dry-run");
   assert(!existsSync(join(cwd, ".rallypoint")));
   run("add flow");
+  // An older Loop installation does not yet have Flow's new helper.
+  const verdictHelper = join(cwd, ".rallypoint/scripts/lib/flow-verdict.mjs");
+  rmSync(verdictHelper);
+  run("add flow");
+  assert(existsSync(verdictHelper), "Flow installs its helper over an existing Loop");
   assert.match(run("mode"), /mode: flow/);
   run("mode swarm", 1);
   writeFileSync(join(cwd, "package.json"), JSON.stringify({ dependencies: { next: "16" } }));

@@ -319,6 +319,10 @@
           "executable": true
         },
         {
+          "source": ".rallypoint/scripts/lib/flow-verdict.mjs",
+          "target": ".rallypoint/scripts/lib/flow-verdict.mjs"
+        },
+        {
           "source": "flow/flow.json",
           "target": ".rallypoint/flow.json"
         }

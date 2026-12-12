@@ -1,54 +1,105 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { test } from 'node:test';
 import { beaconPush } from '../registry/rallypoint/.rallypoint/scripts/lib/beacon-push.mjs';
+import { git as realGit } from '../registry/rallypoint/.rallypoint/scripts/lib/git.mjs';
 
-const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-
-test('beacon fetches and publishes the remote integration tip from a stale checkout', () => {
+const run = (cwd, ...args) => realGit(args, { cwd });
+const fixture = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'rallypoint-beacon-'));
-  try {
-    run(dir, 'init', '--bare', 'remote.git');
-    run(dir, 'clone', 'remote.git', 'worker');
-    const worker = join(dir, 'worker');
-    run(worker, 'config', 'user.name', 'Test');
-    run(worker, 'config', 'user.email', 'test@example.com');
-    run(worker, 'checkout', '-b', 'main');
-    writeFileSync(join(worker, 'file'), 'one');
-    run(worker, 'add', 'file');
-    run(worker, 'commit', '-m', 'first');
-    run(worker, 'push', '-u', 'origin', 'main');
-    run(dir, 'clone', '--branch', 'main', 'remote.git', 'other');
-    const other = join(dir, 'other');
-    run(other, 'config', 'user.name', 'Test');
-    run(other, 'config', 'user.email', 'test@example.com');
-    writeFileSync(join(other, 'file'), 'two');
-    run(other, 'commit', '-am', 'second');
-    run(other, 'push');
-    const tip = run(other, 'rev-parse', 'HEAD');
-    const git = (...args) => run(worker, ...args);
-    assert.notEqual(git('rev-parse', 'HEAD'), tip);
-    assert.equal(beaconPush({ branch: 'agent/1-test', config: { branchPrefix: 'agent/' }, git }).pushed, true);
-    assert.equal(git('rev-parse', 'agent/1-test'), tip);
-    assert.equal(run(join(dir, 'remote.git'), 'rev-parse', 'refs/heads/agent/1-test'), tip);
-    assert.notEqual(git('rev-parse', 'HEAD'), tip);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const origin = join(dir, 'origin.git');
+  const writer = join(dir, 'writer');
+  const worker = join(dir, 'worker');
+  execFileSync('git', ['init', '--bare', '--initial-branch=main', origin], { stdio: 'ignore' });
+  execFileSync('git', ['clone', origin, writer], { stdio: 'ignore' });
+  run(writer, 'config', 'user.name', 'Test');
+  run(writer, 'config', 'user.email', 'test@example.test');
+  writeFileSync(join(writer, 'file'), 'first');
+  run(writer, 'add', 'file');
+  run(writer, 'commit', '-m', 'first');
+  run(writer, 'push', 'origin', 'main');
+  execFileSync('git', ['clone', origin, worker], { stdio: 'ignore' });
+  const old = run(worker, 'rev-parse', 'HEAD');
+  writeFileSync(join(writer, 'file'), 'second');
+  run(writer, 'commit', '-am', 'second');
+  run(writer, 'push', 'origin', 'main');
+  const tip = run(writer, 'rev-parse', 'HEAD');
+  return { origin, worker, old, tip };
+};
+
+test('a claim branch starts at the freshly fetched integration tip, even with a stale checkout', (t) => {
+  const { origin, worker, old, tip } = fixture(t);
+  assert.equal(run(worker, 'rev-parse', 'origin/main'), old);
+  const result = beaconPush({
+    branch: 'agent/123-example',
+    config: { integrationBranch: 'main', branchPrefix: 'agent/' },
+    git: (...args) => run(worker, ...args),
+  });
+  assert.equal(result.pushed, true);
+  assert.equal(run(worker, 'rev-parse', 'HEAD'), old, 'the current checkout is untouched');
+  assert.equal(run(worker, 'rev-parse', 'refs/heads/agent/123-example'), tip);
+  assert.equal(run(origin, 'rev-parse', 'refs/heads/agent/123-example'), tip);
+  assert.equal(run(worker, 'for-each-ref', '--format=%(refname)', 'refs/rallypoint/beacon/'), '');
 });
 
-test('failed fetch and a conflicting local branch never push', () => {
-  for (const conflict of [false, true]) {
-    const calls = [];
-    const git = (...args) => {
-      calls.push(args);
-      if (!conflict && args[0] === 'fetch') throw new Error('offline');
-      if (args[0] === 'rev-parse' && args.includes('--quiet')) return 'old';
-      if (args[0] === 'rev-parse') return 'new';
-      return '';
-    };
-    assert.equal(beaconPush({ branch: 'agent/1-test', config: { branchPrefix: 'agent/' }, git }).pushed, false);
-    assert.equal(calls.some(([command]) => command === 'push'), false);
-  }
+test('a concurrent change to the shared tracking ref cannot change the fetched tip', (t) => {
+  const { origin, worker, old, tip } = fixture(t);
+  const git = (...args) => {
+    const result = run(worker, ...args);
+    if (args[0] === 'fetch') run(worker, 'update-ref', 'refs/remotes/origin/main', old);
+    return result;
+  };
+  const result = beaconPush({
+    branch: 'agent/123-example',
+    config: { integrationBranch: 'main', branchPrefix: 'agent/' },
+    git,
+  });
+  assert.equal(result.pushed, true);
+  assert.equal(run(worker, 'rev-parse', 'origin/main'), old);
+  assert.equal(run(worker, 'rev-parse', 'refs/heads/agent/123-example'), tip);
+  assert.equal(run(origin, 'rev-parse', 'refs/heads/agent/123-example'), tip);
+  assert.equal(run(worker, 'for-each-ref', '--format=%(refname)', 'refs/rallypoint/beacon/'), '');
+});
+
+test('an existing local branch at a different commit is preserved and never published', (t) => {
+  const { origin, worker, old } = fixture(t);
+  run(worker, 'branch', 'agent/123-example', old);
+  const result = beaconPush({
+    branch: 'agent/123-example',
+    config: { integrationBranch: 'main', branchPrefix: 'agent/' },
+    git: (...args) => run(worker, ...args),
+  });
+  assert.equal(result.pushed, false);
+  assert.equal(run(worker, 'rev-parse', 'refs/heads/agent/123-example'), old);
+  assert.throws(() => run(origin, 'rev-parse', '--verify', 'refs/heads/agent/123-example'));
+});
+
+test('a failed fetch does not create or publish a branch', (t) => {
+  const { origin, worker } = fixture(t);
+  run(worker, 'remote', 'set-url', 'origin', join(worker, 'missing'));
+  const result = beaconPush({
+    branch: 'agent/123-example',
+    config: { integrationBranch: 'main', branchPrefix: 'agent/' },
+    git: (...args) => run(worker, ...args),
+  });
+  assert.equal(result.pushed, false);
+  assert.throws(() => run(worker, 'rev-parse', '--verify', 'refs/heads/agent/123-example'));
+  assert.throws(() => run(origin, 'rev-parse', '--verify', 'refs/heads/agent/123-example'));
+  assert.equal(run(worker, 'for-each-ref', '--format=%(refname)', 'refs/rallypoint/beacon/'), '');
+});
+
+test('an existing remote branch is not moved, even if it is an ancestor', (t) => {
+  const { origin, worker, old } = fixture(t);
+  run(worker, 'push', 'origin', `${old}:refs/heads/agent/123-example`);
+  const result = beaconPush({
+    branch: 'agent/123-example',
+    config: { integrationBranch: 'main', branchPrefix: 'agent/' },
+    git: (...args) => run(worker, ...args),
+  });
+  assert.equal(result.pushed, false);
+  assert.equal(run(origin, 'rev-parse', 'refs/heads/agent/123-example'), old);
 });

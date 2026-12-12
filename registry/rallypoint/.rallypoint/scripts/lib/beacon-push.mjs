@@ -25,6 +25,8 @@
 // nothing here can make a worker push again — `claim.mjs` is the last point
 // where the protocol holds the session's hand.
 
+import { randomUUID } from "node:crypto";
+
 /**
  * @typedef {{
  *   integrationBranch?: string,
@@ -61,42 +63,60 @@ export const beaconPush = ({
   stderr = () => {},
 }) => {
   const integration = config.integrationBranch ?? "main";
-  let head;
+  const remoteIntegration = `origin/${integration}`;
+  // Remote-tracking refs and FETCH_HEAD can be changed by another worktree
+  // between fetch and rev-parse. This private ref identifies this fetch alone.
+  const fetchedRef = `refs/rallypoint/beacon/${randomUUID()}`;
+
+  let tip;
+  let fetchError;
   try {
-    git("fetch", "--no-tags", "origin", `+refs/heads/${integration}:refs/remotes/origin/${integration}`);
-    head = git("rev-parse", "--verify", `refs/remotes/origin/${integration}^{commit}`);
+    // Do not infer the base from the worker's HEAD or a previously fetched
+    // tracking ref. Either may lag behind the integration branch.
+    git("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${integration}:${fetchedRef}`);
+    tip = git("rev-parse", "--verify", `${fetchedRef}^{commit}`);
   } catch (error) {
-    const reason = `fresh integration tip could not be fetched (${describe(error)})`;
+    fetchError = error;
+  } finally {
+    try {
+      // When the tip was resolved, compare before deleting so even an
+      // unexpected concurrent change to our private ref is preserved.
+      git("update-ref", "-d", fetchedRef, ...(tip ? [tip] : []));
+    } catch (error) {
+      fetchError ??= error;
+    }
+  }
+  if (fetchError) {
+    const reason = `the current ${remoteIntegration} tip could not be fetched (${describe(fetchError)})`;
     stderr(`No beacon push: ${reason}.`);
     return { pushed: false, reason };
   }
 
   // Created so the worker can `git checkout` it immediately. An existing branch
-  // of the same name is left exactly as it is — it may be another worktree's
-  // checkout, and this is not the place to move anybody's branch.
-  let existing;
+  // of the same name is never moved: it may be another worktree's checkout.
   try {
-    existing = git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`);
+    const existing = git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`);
+    if (existing !== tip) {
+      const reason = `local branch ${branch} already exists at a different commit`;
+      stderr(`No beacon push: ${reason}.`);
+      return { pushed: false, reason };
+    }
   } catch {
     try {
-      git("branch", branch, head);
+      git("branch", branch, tip);
     } catch (error) {
       const reason = `local branch ${branch} could not be created (${describe(error)})`;
       stderr(`No beacon push: ${reason}.`);
       return { pushed: false, reason };
     }
   }
-  if (existing && existing !== head) {
-    const reason = `local branch ${branch} already exists at a different commit`;
-    stderr(`No beacon push: ${reason}.`);
-    return { pushed: false, reason };
-  }
 
   // An explicit refspec rather than a checkout: `claim.mjs` runs in the
-  // worker's own tree and must not move it. `--no-verify` is safe here and only
-  // here, because the exact commit was fetched from the integration branch.
+  // worker's own tree and must not move it. `--no-verify` is safe because the
+  // exact commit came from the remote integration branch. The empty lease
+  // creates the remote branch only if it does not already exist.
   try {
-    git("push", "--no-verify", "origin", `${head}:refs/heads/${branch}`);
+    git("push", "--no-verify", `--force-with-lease=refs/heads/${branch}:`, "origin", `${tip}:refs/heads/${branch}`);
   } catch (error) {
     const reason = `push failed (${describe(error)})`;
     stderr(

@@ -6,6 +6,7 @@ import { ImprovementCycle } from "@/components/improvement-cycle";
 import { SignalFlag } from "@/components/signal-flag";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { ViennaFlowExample } from "@/components/vienna-flow-example";
 import { LabelTable } from "@/components/state-lines";
 import { agents } from "@/lib/agents";
 import { swarmCliCommands, swarmCommands } from "@/lib/swarm";
@@ -216,6 +217,11 @@ export default function DocsPage() {
               <p>Finish work before switching modes. Run <code>rallypoint mode</code> to see the current
                 selection. Switch with <code>rallypoint mode classic</code>, <code>rallypoint mode flow</code>
                 {" "}or <code>rallypoint mode swarm</code>. Install each mode once. Settings and history stay in place.</p>
+              <p>Relaunch Vienna uses the GitHub workflow to coordinate its own work. Its customer sign-in
+                and business services are separate from Flow. In this sample, the owner claims a task,
+                pushes a branch and runs checks while an independent reviewer checks the commit. The owner
+                addresses feedback, pushes a revision and waits for review and checks before merging.</p>
+              <ViennaFlowExample />
             </section>
 
             <section aria-labelledby="prompting-title" className="docs-section" id="prompting">

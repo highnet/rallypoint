@@ -25,6 +25,8 @@
 // nothing here can make a worker push again — `claim.mjs` is the last point
 // where the protocol holds the session's hand.
 
+import { randomUUID } from "node:crypto";
+
 /**
  * @typedef {{
  *   integrationBranch?: string,
@@ -62,51 +64,59 @@ export const beaconPush = ({
 }) => {
   const integration = config.integrationBranch ?? "main";
   const remoteIntegration = `origin/${integration}`;
+  // Remote-tracking refs and FETCH_HEAD can be changed by another worktree
+  // between fetch and rev-parse. This private ref identifies this fetch alone.
+  const fetchedRef = `refs/rallypoint/beacon/${randomUUID()}`;
 
-  let head;
+  let tip;
+  let fetchError;
   try {
-    head = git("rev-parse", "HEAD");
+    // Do not infer the base from the worker's HEAD or a previously fetched
+    // tracking ref. Either may lag behind the integration branch.
+    git("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${integration}:${fetchedRef}`);
+    tip = git("rev-parse", "--verify", `${fetchedRef}^{commit}`);
   } catch (error) {
-    const reason = `HEAD could not be read (${describe(error)})`;
+    fetchError = error;
+  } finally {
+    try {
+      // When the tip was resolved, compare before deleting so even an
+      // unexpected concurrent change to our private ref is preserved.
+      git("update-ref", "-d", fetchedRef, ...(tip ? [tip] : []));
+    } catch (error) {
+      fetchError ??= error;
+    }
+  }
+  if (fetchError) {
+    const reason = `the current ${remoteIntegration} tip could not be fetched (${describe(fetchError)})`;
     stderr(`No beacon push: ${reason}.`);
     return { pushed: false, reason };
   }
 
-  // The whole justification for the `--no-verify` below. Not a heuristic and
-  // not advisory: a HEAD the remote integration branch does not already contain
-  // is a commit this repository's pre-push checks have a real opinion about, so
-  // it does not get a free ride. Nothing is pushed in that case — falling back
-  // to a verified push would block a claim for however long those checks take,
-  // which is worse than no beacon.
-  try {
-    git("merge-base", "--is-ancestor", head, remoteIntegration);
-  } catch {
-    const reason =
-      `HEAD (${head.slice(0, 8)}) is not already contained in ` +
-      `${remoteIntegration}, so pushing it would skip this repository's ` +
-      "pre-push checks for commits they have not seen";
-    stderr(`No beacon push: ${reason}. Push the branch yourself instead.`);
-    return { pushed: false, reason };
-  }
-
   // Created so the worker can `git checkout` it immediately. An existing branch
-  // of the same name is left exactly as it is — it may be another worktree's
-  // checkout, and this is not the place to move anybody's branch.
+  // of the same name is never moved: it may be another worktree's checkout.
   try {
-    git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`);
+    const existing = git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`);
+    if (existing !== tip) {
+      const reason = `local branch ${branch} already exists at a different commit`;
+      stderr(`No beacon push: ${reason}.`);
+      return { pushed: false, reason };
+    }
   } catch {
     try {
-      git("branch", branch, head);
+      git("branch", branch, tip);
     } catch (error) {
-      stderr(`Local branch ${branch} could not be created: ${describe(error)}.`);
+      const reason = `local branch ${branch} could not be created (${describe(error)})`;
+      stderr(`No beacon push: ${reason}.`);
+      return { pushed: false, reason };
     }
   }
 
   // An explicit refspec rather than a checkout: `claim.mjs` runs in the
-  // worker's own tree and must not move it. `--no-verify` is safe here and only
-  // here, by the ancestry proof above.
+  // worker's own tree and must not move it. `--no-verify` is safe because the
+  // exact commit came from the remote integration branch. The empty lease
+  // creates the remote branch only if it does not already exist.
   try {
-    git("push", "--no-verify", "origin", `${head}:refs/heads/${branch}`);
+    git("push", "--no-verify", `--force-with-lease=refs/heads/${branch}:`, "origin", `${tip}:refs/heads/${branch}`);
   } catch (error) {
     const reason = `push failed (${describe(error)})`;
     stderr(

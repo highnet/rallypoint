@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
 
+execFileSync(process.execPath, ["--test", resolve("scripts/test-flow-verdict.mjs")], { stdio: "inherit" });
+
 const cwd = mkdtempSync(join(tmpdir(), "rp-flow-"));
 const cli = resolve("packages/cli/bin/rallypoint.mjs");
 const fake = join(cwd, "github.mjs");

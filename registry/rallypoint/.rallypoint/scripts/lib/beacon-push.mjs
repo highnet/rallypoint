@@ -61,50 +61,40 @@ export const beaconPush = ({
   stderr = () => {},
 }) => {
   const integration = config.integrationBranch ?? "main";
-  const remoteIntegration = `origin/${integration}`;
-
   let head;
   try {
-    head = git("rev-parse", "HEAD");
+    git("fetch", "--no-tags", "origin", `+refs/heads/${integration}:refs/remotes/origin/${integration}`);
+    head = git("rev-parse", "--verify", `refs/remotes/origin/${integration}^{commit}`);
   } catch (error) {
-    const reason = `HEAD could not be read (${describe(error)})`;
+    const reason = `fresh integration tip could not be fetched (${describe(error)})`;
     stderr(`No beacon push: ${reason}.`);
-    return { pushed: false, reason };
-  }
-
-  // The whole justification for the `--no-verify` below. Not a heuristic and
-  // not advisory: a HEAD the remote integration branch does not already contain
-  // is a commit this repository's pre-push checks have a real opinion about, so
-  // it does not get a free ride. Nothing is pushed in that case — falling back
-  // to a verified push would block a claim for however long those checks take,
-  // which is worse than no beacon.
-  try {
-    git("merge-base", "--is-ancestor", head, remoteIntegration);
-  } catch {
-    const reason =
-      `HEAD (${head.slice(0, 8)}) is not already contained in ` +
-      `${remoteIntegration}, so pushing it would skip this repository's ` +
-      "pre-push checks for commits they have not seen";
-    stderr(`No beacon push: ${reason}. Push the branch yourself instead.`);
     return { pushed: false, reason };
   }
 
   // Created so the worker can `git checkout` it immediately. An existing branch
   // of the same name is left exactly as it is — it may be another worktree's
   // checkout, and this is not the place to move anybody's branch.
+  let existing;
   try {
-    git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`);
+    existing = git("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`);
   } catch {
     try {
       git("branch", branch, head);
     } catch (error) {
-      stderr(`Local branch ${branch} could not be created: ${describe(error)}.`);
+      const reason = `local branch ${branch} could not be created (${describe(error)})`;
+      stderr(`No beacon push: ${reason}.`);
+      return { pushed: false, reason };
     }
+  }
+  if (existing && existing !== head) {
+    const reason = `local branch ${branch} already exists at a different commit`;
+    stderr(`No beacon push: ${reason}.`);
+    return { pushed: false, reason };
   }
 
   // An explicit refspec rather than a checkout: `claim.mjs` runs in the
   // worker's own tree and must not move it. `--no-verify` is safe here and only
-  // here, by the ancestry proof above.
+  // here, because the exact commit was fetched from the integration branch.
   try {
     git("push", "--no-verify", "origin", `${head}:refs/heads/${branch}`);
   } catch (error) {

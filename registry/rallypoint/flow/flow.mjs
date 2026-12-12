@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { gh, git, loadConfig, checkPullRequest } from "./lib/gh.mjs";
-import { EXIT } from "./lib/review-exit-codes.mjs";
 import { parseVerdicts } from "./verdicts.mjs";
+import { flowVerdict, isFlowApproval } from "./lib/flow-verdict.mjs";
 
 const args = process.argv.slice(2);
 const path = name => fileURLToPath(new URL(name, import.meta.url));
@@ -18,10 +18,11 @@ const fields = "number,headRefName,headRefOid,baseRefName,state,isDraft,labels";
 const view = pr => json("pr", "view", pr, "--json", fields + ",mergeable,mergeStateStatus,statusCheckRollup");
 const currentVerdict = (repo, pull) => {
   const reviews = json("api", "--paginate", `repos/${repo}/pulls/${pull.number}/reviews`).flat();
-  const verdict = parseVerdicts(reviews.map(r => ({
+  const exact = parseVerdicts(reviews.map(r => ({
     body: r.body, submittedAt: r.submitted_at, commitId: r.commit_id,
   }))).filter(v => v.sha === pull.headRefOid).at(-1);
-  return { verdict, note: verdict && reviews.find(r => r.body?.includes(verdict.issued))?.body };
+  const verdict = flowVerdict(exact, () => checkPullRequest(Number(pull.number)));
+  return { verdict, note: exact ? reviews.find(r => r.body?.includes(exact.issued))?.body : verdict?.note };
 };
 
 function eligible(pull, config) {
@@ -135,10 +136,11 @@ async function run() {
         console.log(note);
         return 3;
       }
+      if (verdict?.verdict === "hold") throw Error(note);
       if (green(pull) && verdict?.verdict === "approve") {
         const approve = () => {
           const result = checkPullRequest(Number(pr));
-          if (![0, EXIT.contestedApprove].includes(result.code)) throw Error(result.output || "Independent approval missing.");
+          if (!isFlowApproval(result.code)) throw Error(result.output || "Independent approval missing.");
         };
         approve();
         const tip = integration(pr, head, config);

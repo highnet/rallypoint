@@ -29,8 +29,9 @@ database is required. GitHub holds issues, PRs and reviews.
 Run `node .rallypoint/scripts/flow.mjs next` to wait for a ready revision.
 Follow .rallypoint/roles/reviewer.md, acquire the lease, verify the displayed
 head before recording, and include actionable notes. Return to next after
-each verdict. Never review your own work or take a review from its author
-as a child session. Exit 4 means idle. Use --once for a single poll.
+each verdict. Never review your own work. A separate child session may review
+its dispatcher's work in its own checkout and records its dispatcher for
+provenance. Exit 4 means idle. Use --once for a single poll.
 
 ## Exceptions
 

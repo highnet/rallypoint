@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
 
+execFileSync(process.execPath, ["--test", resolve("scripts/test-flow-verdict.mjs")], { stdio: "inherit" });
+
 const cwd = mkdtempSync(join(tmpdir(), "rp-flow-"));
 const cli = resolve("packages/cli/bin/rallypoint.mjs");
 const fake = join(cwd, "github.mjs");
@@ -22,6 +24,11 @@ try {
   run("add flow --dry-run");
   assert(!existsSync(join(cwd, ".rallypoint")));
   run("add flow");
+  // An older Loop installation does not yet have Flow's new helper.
+  const verdictHelper = join(cwd, ".rallypoint/scripts/lib/flow-verdict.mjs");
+  rmSync(verdictHelper);
+  run("add flow");
+  assert(existsSync(verdictHelper), "Flow installs its helper over an existing Loop");
   assert.match(run("mode"), /mode: flow/);
   run("mode swarm", 1);
   writeFileSync(join(cwd, "package.json"), JSON.stringify({ dependencies: { next: "16" } }));

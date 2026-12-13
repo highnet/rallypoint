@@ -31,7 +31,7 @@ export const signals = (
 ) => {
   const marker = comments
     .filter((c) => c.user?.login === owner)
-    .map((c) => c.body?.match(/^Rallypoint Flow · (Passed|Failed|Running) · ([a-f0-9]+)$/))
+    .map((c) => c.body?.match(/^Rallypoint Flow · (Passed|Failed|Running) · ([a-f0-9]+)(?:\n|$)/))
     .filter((match) => match?.[2] === head)
     .pop();
   const recorded = reviews

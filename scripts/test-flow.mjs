@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 execFileSync(process.execPath, ["--test", resolve("scripts/test-flow-verdict.mjs")], { stdio: "inherit" });
 
@@ -47,6 +47,10 @@ try {
   assert.equal(status({ ...approval, body: approval.body + approval.body }), "Awaiting review");
   assert.equal(status(dissent, approval), "Changes requested");
   assert.equal(status(dissent, marker("approve", "independent", "abc", "ok", "supersedes: change-1\n")), "Approved");
+  // A scoped result adds detail lines under the status line; the dashboard still reads the status.
+  const scopedResult = (status) => ({ user: { login: "github-user" }, body: "Rallypoint Flow · " + status + " · abc\n\nScope: 1 of 2 checks selected." });
+  assert.equal(signals("abc", [scopedResult("Passed")], [], "github-user", []).checks, "Passed");
+  assert.equal(signals("abc", [{ ...scopedResult("Passed"), body: "Rallypoint Flow · Passed · abc" }, scopedResult("Failed")], [], "github-user", []).checks, "Failed");
   const dashboard = join(cwd, "app/_rallypoint/dashboard.tsx");
   const shared = readFileSync(dashboard, "utf8");
   run("mode classic --dry-run");
@@ -108,6 +112,52 @@ try {
   assert(!existsSync(merged));
   run(watch);
   assert.deepEqual(JSON.parse(readFileSync(merged, "utf8")), ["pr","merge","2","--merge","--match-head-commit",git("rev-parse","HEAD")]);
+
+  // Change-scoped checks: only the checks the diff selects run, and the result names the skipped ones.
+  rmSync(merged);
+  const bare = join(cwd, "origin.git");
+  git("init", "--bare", "-b", "main", bare);
+  git("remote", "add", "origin", bare);
+  const commit = (message, ...files) => {
+    for (const file of files) {
+      mkdirSync(dirname(join(cwd, file)), { recursive: true });
+      if (file !== ".rallypoint/flow.json") writeFileSync(join(cwd, file), message);
+    }
+    git("add", ...files);
+    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", message);
+  };
+  const scoped = (checks) => {
+    writeFileSync(join(cwd, ".rallypoint/flow.json"), JSON.stringify({ checks, fullOn: ["package.json"], timeoutSeconds: 30 }));
+    commit("scoped checks", ".rallypoint/flow.json");
+    git("push", "origin", "HEAD:main");
+  };
+  const failing = 'node -e "process.exit(1)"';
+  scoped(["node -e 0", { name: "browser", run: failing, paths: ["app/**"] }]);
+  commit("docs only", "docs/guide.md");
+  const docsOnly = run(watch);
+  assert.match(docsOnly, /RUN\s+node -e 0 \(always runs\)/);
+  assert.match(docsOnly, /SKIPPED browser \(no changed file matches app\/\*\*\)/);
+  assert.match(docsOnly, /Flow checks SKIPPED \(not run, not counted as passed\): browser\./);
+  const recorded = readFileSync(join(cwd, "last-report"), "utf8");
+  assert.match(recorded, /^Rallypoint Flow · Passed · [0-9a-f]{40}\n\nScope: 1 of 2 checks selected\./);
+  assert.match(recorded, /- SKIPPED \(not run, not counted as passed\): browser/);
+  assert(existsSync(merged), "a green scoped run still merges after independent review");
+  rmSync(merged);
+  commit("ui change", "app/page.tsx");
+  run(watch, 2);
+  assert.match(readFileSync(join(cwd, "last-report"), "utf8"), /^Rallypoint Flow · Failed · [0-9a-f]{40}\n\nScope: 2 of 2 checks selected\.[\s\S]*- FAILED: browser \(changed app\/page\.tsx\)/);
+  assert(!existsSync(merged));
+  commit("lockfile", "package.json");
+  assert.match(readFileSync(join(cwd, ".rallypoint/flow.json"), "utf8"), /fullOn/);
+  run(watch, 2);
+  assert.match(readFileSync(join(cwd, "last-report"), "utf8"), /fullOn matched \(package\.json\)/);
+  // No origin branch to diff against: every check runs.
+  git("remote", "remove", "origin");
+  commit("no origin", "docs/other.md");
+  const blind = run(watch, 2);
+  assert.match(blind, /could not compute the diff/);
+  assert.match(readFileSync(join(cwd, "last-report"), "utf8"), /Scope: 2 of 2 checks selected\./);
+
   console.log("Flow smoke tests passed.");
 } finally {
   rmSync(cwd, { force: true, recursive: true });

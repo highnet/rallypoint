@@ -282,9 +282,15 @@ test('deleted files count as changed, including deletions under Flow scripts', (
 
     run(work, 'checkout', '-q', 'main');
     run(work, 'checkout', '-b', 'newline');
-    write('app/we\nird.tsx', 'x');
+    // Windows cannot hold a line break in a file name, so this entry is built through
+    // git's index and never written to disk (hash-object, then update-index --index-info -z).
+    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: work, input: 'x', encoding: 'utf8' }).trim();
+    execFileSync('git', ['update-index', '--add', '-z', '--index-info'], {
+      cwd: work,
+      input: '100644 ' + blob + '\tapp/we\nird.tsx\0',
+    });
     write('docs/only.md', 'x');
-    run(work, 'add', '.');
+    run(work, 'add', 'docs/only.md');
     run(work, 'commit', '-m', 'newline in path');
     diff = changedFiles(git, 'main');
     assert.ok(diff.files.includes('app/we\nird.tsx'), 'git reports the path with its line break');

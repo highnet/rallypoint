@@ -76,6 +76,7 @@ is still a check that always runs, so existing configurations work unchanged.
   between segments. Names must be unique. Matching is case-sensitive
   (`App/x.tsx` does not match `app/**`), so list every spelling a
   case-insensitive checkout could produce, or put the path in `fullOn`.
+  The gate paths (`.rallypoint/flow.json`, `.rallypoint/config.json` and `.rallypoint/scripts/`) are matched case-sensitively too.
 - The watcher prints `RUN` or `SKIPPED` with the reason for each check. The
   recorded result keeps its first line (`Rallypoint Flow · Passed · <sha>`) and
   lists what was selected, passed or failed, and each skipped check with the

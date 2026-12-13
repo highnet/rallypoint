@@ -32,6 +32,10 @@ two independent sessions. No Actions runner, Supabase or conductor is required.
   15 seconds for up to an hour after validation. The owner handles feedback
   and restarts it after a push. An approval at the current SHA, successful
   local checks and a clean GitHub merge state trigger a head-pinned merge.
+- Scope checks to what changed: give a check `paths` (and the config a `fullOn`
+  list) in `.rallypoint/flow.json`. Skipped checks are reported as skipped, and
+  anything unclear runs every check. See *Scoped checks* in
+  [FLOW.md](registry/rallypoint/flow/FLOW.md).
 - Follow [FLOW.md](registry/rallypoint/flow/FLOW.md) for check-ins, exceptions
   and cleanup. Status comments inform other agents and expire from the graph
   after ten minutes of silence. They never authorize a merge.

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { gh, git, loadConfig, checkPullRequest } from "./lib/gh.mjs";
 import { parseVerdicts } from "./verdicts.mjs";
 import { flowVerdict, isFlowApproval } from "./lib/flow-verdict.mjs";
+import { changedFiles, parseFlowConfig, selectChecks, summarize } from "./lib/flow-checks.mjs";
 
 const args = process.argv.slice(2);
 const path = name => fileURLToPath(new URL(name, import.meta.url));
@@ -73,21 +74,37 @@ function signal(repo, kind, ref, agent, role, activity) {
     prior ? `${route}/comments/${prior.id}` : `${route}/${ref}/comments`, "-f", `body=${body}`);
 }
 
-function validate(pr, head) {
-  const { checks, timeoutSeconds } = JSON.parse(read("../flow.json"));
-  if (!Array.isArray(checks) || !checks.length || !Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1)
-    throw Error("Configure local checks and timeoutSeconds in .rallypoint/flow.json.");
-  const publish = status => gh("issue", "comment", pr, "--body", `Rallypoint Flow · ${status} · ${head}`);
-  publish("Running");
-  for (const command of checks) {
-    if (typeof command !== "string" || !command.trim()) throw Error("Invalid local check.");
-    const result = spawnSync(command, { shell: true, stdio: "inherit", timeout: timeoutSeconds * 1000 });
-    if (result.status !== 0) {
-      publish("Failed");
-      throw Error(`Local check failed: ${command}. Fix it in this session.`);
-    }
+function validate(pr, head, config) {
+  const flow = parseFlowConfig(JSON.parse(read("../flow.json")));
+  // A plain list of commands behaves exactly as before: no diff, nothing skipped.
+  let selection;
+  if (!flow.scoped) selection = flow.checks.map(({ name, run }) => ({ name, run, selected: true, reason: "always runs" }));
+  else {
+    const diff = changedFiles(args => git(...args), config.integrationBranch);
+    selection = selectChecks(flow.checks, flow.fullOn, diff.error ? null : diff.files, diff.error);
+    console.log(diff.error
+      ? "Flow could not compute the diff (" + diff.error + "). Every check will run."
+      : "Flow diff: " + diff.files.length + " changed file(s) against merge-base " + diff.base.slice(0, 12) + ".");
   }
-  publish("Passed");
+  selection.forEach((check, index) =>
+    console.log("Flow check " + (index + 1) + "/" + selection.length + " " + (check.selected ? "RUN    " : "SKIPPED") + " " + check.name + " (" + check.reason + ")"));
+  const results = new Map();
+  const publish = (status, ended = false) => gh("issue", "comment", pr, "--body",
+    "Rallypoint Flow · " + status + " · " + head + (flow.scoped ? "\n\n" + summarize(selection, results, ended) : ""));
+  publish("Running");
+  for (const check of selection.filter(check => check.selected)) {
+    const result = spawnSync(check.run, { shell: true, stdio: "inherit", timeout: flow.timeoutSeconds * 1000 });
+    if (result.status !== 0) {
+      results.set(check.name, "FAILED");
+      publish("Failed", true);
+      throw Error("Local check failed: " + check.run + ". Fix it in this session.");
+    }
+    results.set(check.name, "passed");
+  }
+  publish("Passed", true);
+  const skipped = selection.filter(check => !check.selected);
+  console.log("Flow checks passed: " + [...results.keys()].join(", ") + ".");
+  if (skipped.length) console.log("Flow checks SKIPPED (not run, not counted as passed): " + skipped.map(check => check.name).join(", ") + ".");
 }
 
 function integration(pr, head, config) {
@@ -116,7 +133,7 @@ async function run() {
   const head = git("rev-parse", "HEAD");
   if (action === "watch") {
     assertHead(pr, config, head);
-    validate(pr, head);
+    validate(pr, head, config);
   }
   const deadline = Date.now() + 3600000;
   do {

@@ -214,6 +214,9 @@ export default function DocsPage() {
                 After pushing and opening a PR, the owner runs <code>rallypoint flow watch --pr N</code>.
                 The watcher runs local checks, reports feedback and merges the approved commit when
                 GitHub allows it. Keep it running. Flow needs neither Actions nor Supabase.</p>
+              <p>A check can list <code>paths</code> so it runs only when the pull request changed a matching file.
+                A <code>fullOn</code> list runs every check, and anything unclear does too. Skipped checks are
+                reported as skipped, never as passed.</p>
               <p>Finish work before switching modes. Run <code>rallypoint mode</code> to see the current
                 selection. Switch with <code>rallypoint mode classic</code>, <code>rallypoint mode flow</code>
                 {" "}or <code>rallypoint mode swarm</code>. Install each mode once. Settings and history stay in place.</p>

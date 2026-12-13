@@ -40,6 +40,45 @@ work. Preserve the claim and review history when resuming. Improvements,
 promotions and dependency bots stay under their dedicated Classic gates.
 Stop watchers before changing modes. Finish open work under its original gates.
 
+## Scoped checks
+
+By default every command in `.rallypoint/flow.json` runs on every `watch`.
+To run a check only when it can be affected, give it a name and paths. A string
+is still a check that always runs, so existing configurations work unchanged.
+
+```json
+{
+  "checks": [
+    "npm run lint",
+    "npm run test:fast",
+    { "name": "sql", "run": "npm run test:sql", "paths": ["supabase/**", "lib/**/db*"] },
+    { "name": "browser", "run": "npm run test:browser", "paths": ["app/**", "components/**"] }
+  ],
+  "fullOn": ["package.json", "package-lock.json", ".rallypoint/scripts/**"],
+  "timeoutSeconds": 3600
+}
+```
+
+- The watcher diffs the head against the merge-base with the integration
+  branch (after fetching it). A check with `paths` runs when at least one changed
+  file matches. A check without `paths` always runs.
+- `fullOn` lists paths that run every check. A change to
+  `.rallypoint/flow.json` always runs every check, so a pull request cannot
+  narrow its own gate.
+- Fail safe: if the diff cannot be computed, is empty, or selects no check,
+  every check runs.
+- Globs are matched against the repository-relative path. `**` crosses
+  directories, `*` and `?` do not, and `{a,b}` alternates. Paths such as
+  `..` or a leading `/` are refused. Names must be unique.
+- The watcher prints `RUN` or `SKIPPED` with the reason for each check. The
+  recorded result keeps its first line (`Rallypoint Flow · Passed · <sha>`) and
+  lists what was selected, passed or failed, and each skipped check with the
+  words "not run, not counted as passed". A skipped check was never run; the
+  gate is that every selected check passed. Merge safeguards, the independent
+  review and any post-merge integration check are unchanged.
+- Choose `paths` conservatively. Whatever a check cannot see should be in
+  `fullOn`, and the post-merge integration check remains the safety net.
+
 ## Agent check-ins
 
 After claiming and at each meaningful step (at least every five minutes during

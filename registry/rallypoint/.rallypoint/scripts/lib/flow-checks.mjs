@@ -13,21 +13,33 @@
 //
 // The selection fails safe. Whenever the changed files cannot be established,
 // or when the diff selects no check at all, every check runs. So do changes to
-// .rallypoint/flow.json itself: a pull request cannot narrow its own gate. A skipped check
+// .rallypoint/flow.json, .rallypoint/config.json or .rallypoint/scripts/ changed,
+// and when a changed path contains a line break or control character: a pull
+// request cannot narrow its own gate. A skipped check
 // never ran and is never reported as passed.
 //
 // This module is pure: the git runner is injected, so no test can reach the
 // real repository by importing it.
 
 const FLOW_CONFIG = ".rallypoint/flow.json";
+// Flow's own scripts and config select the checks, so a change to them runs everything.
+const GATE_SCRIPT = ".rallypoint/scripts/";
+const GATE_CONFIG = ".rallypoint/config.json";
+// Line breaks and other control characters are never trusted to be matched by a glob.
+// eslint-disable-next-line no-control-regex
+const UNTRUSTED_PATH = new RegExp('[\\u0000-\\u001f\\u007f\\u2028\\u2029]');
 
 /** Glob syntax: "**" crosses "/", "*" and "?" do not, "{a,b}" alternates.
- *  Matching is case-sensitive against the repository-relative path with "/". */
+ *  Matching is case-sensitive against the repository-relative path with "/".
+ *  Wildcards match every character, line breaks included (git accepts line
+ *  breaks and other control characters in file names), so "**" compiles to
+ *  "[\\s\\S]*" and not ".*". A glob written with backslashes is refused. */
 const escape = char => (/[\\^$.*+?()[\]{}|/-]/.test(char) ? "\\" + char : char);
 
 export function globToRegExp(glob) {
   if (typeof glob !== "string" || !glob.trim()) throw Error("Glob must be a non-empty string.");
   if (glob.startsWith("/") || glob.split("/").includes("..")) throw Error('Glob "' + glob + '" must be repository-relative.');
+  if (glob.includes("\\")) throw Error('Glob "' + glob + '" contains a backslash. Use "/" between path segments.');
   let depth = 0;
   let out = "";
   for (let i = 0; i < glob.length; i++) {
@@ -38,9 +50,9 @@ export function globToRegExp(glob) {
         const slash = glob[i + 1] === "/";
         // "**/" also matches zero directories; a bare "**" matches everything.
         if (slash) i++;
-        out += slash ? "(?:.*/)?" : ".*";
-      } else out += "[^/]*";
-    } else if (char === "?") out += "[^/]";
+        out += slash ? "(?:[\\s\\S]*/)?" : "[\\s\\S]*";
+      } else out += "[^/\\n\\r\\u2028\\u2029]*";
+    } else if (char === "?") out += "[^/\\n\\r\\u2028\\u2029]";
     else if (char === "{") { depth++; out += "(?:"; }
     else if (char === "}" && depth) { depth--; out += ")"; }
     else if (char === "," && depth) out += "|";
@@ -100,9 +112,15 @@ export function selectChecks(checks, fullOn, changed, unknown = "the changed fil
   const everything = reason => checks.map(({ name, run }) => ({ name, run, selected: true, reason }));
   if (changed === null) return everything("running every check: " + unknown);
   if (!changed.length) return everything("running every check: the diff has no changed files");
-  // A change to the gate's own configuration can never narrow that gate.
-  const escalation = changed.find(file => file === FLOW_CONFIG || fullOn.some(glob => matchesGlob(glob, file)));
-  if (escalation !== undefined) return everything("running every check: " + (escalation === FLOW_CONFIG ? "the check configuration changed (" : "fullOn matched (") + escalation + ")");
+  const unusual = changed.find(file => UNTRUSTED_PATH.test(file));
+  if (unusual !== undefined)
+    return everything("running every check: a changed path contains a line break or control character (" + JSON.stringify(unusual) + ")");
+  // A change to the gate's own configuration or scripts can never narrow that gate.
+  const gate = changed.find(file => file === FLOW_CONFIG || file === GATE_CONFIG || file.startsWith(GATE_SCRIPT));
+  if (gate !== undefined)
+    return everything("running every check: " + (gate === FLOW_CONFIG ? "the check configuration changed (" : gate === GATE_CONFIG ? "the Flow configuration changed (" : "a Flow script changed (") + gate + ")");
+  const escalation = changed.find(file => fullOn.some(glob => matchesGlob(glob, file)));
+  if (escalation !== undefined) return everything("running every check: fullOn matched (" + escalation + ")");
   const selection = checks.map(({ name, run, paths }) => {
     if (!paths) return { name, run, selected: true, reason: "always runs" };
     const hit = changed.find(file => paths.some(glob => matchesGlob(glob, file)));

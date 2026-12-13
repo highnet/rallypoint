@@ -85,7 +85,7 @@ const project = config(
     { name: 'browser', run: 'npm run test:browser', paths: ['app/**', 'components/**', 'public/**'] },
     { run: 'npm run check:compliance', paths: ['app/**', 'lib/**'] },
   ],
-  { fullOn: ['package.json', 'package-lock.json', '.rallypoint/scripts/**'] },
+  { fullOn: ['package.json', 'package-lock.json', 'scripts/**'] },
 );
 const select = (...files) => selectChecks(project.checks, project.fullOn, files);
 
@@ -109,7 +109,7 @@ test('every selection states a reason, and a skip names the globs it did not mat
 });
 
 test('fullOn escalates to every check', () => {
-  for (const file of ['package.json', 'package-lock.json', '.rallypoint/scripts/flow.mjs']) {
+  for (const file of ['package.json', 'package-lock.json', 'scripts/build.js']) {
     const s = select('docs/a.md', file);
     assert.deepEqual(skipped(s), [], file);
     assert.match(s[0].reason, new RegExp('fullOn matched \\(' + file.replace(/[.]/g, '\\.')));
@@ -198,6 +198,115 @@ test('changedFiles diffs the head against the merge-base with the integration br
       names(selectChecks(project.checks, project.fullOn, missing.error ? null : missing.files, missing.error)),
       ['npm run lint', 'sql', 'browser', 'npm run check:compliance'],
     );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---- Review follow-up: line breaks, gate scripts, separators, deletes, case ----
+
+test('wildcards match paths that contain line breaks', () => {
+  for (const br of ['\n', '\r', '\u2028', '\u2029']) {
+    assert.ok(matchesGlob('app/**', 'app/we' + br + 'ird.tsx'), JSON.stringify(br));
+    assert.ok(matchesGlob('**', 'a' + br + 'b'), JSON.stringify(br));
+    assert.ok(matchesGlob('app/**/x', 'app/a' + br + 'b/x'), JSON.stringify(br));
+  }
+  // "*" and "?" still do not cross "/" or a line break.
+  assert.ok(!matchesGlob('app/*', 'app/we\nird.tsx'));
+  assert.ok(!matchesGlob('a?b', 'a\nb'));
+});
+
+test('a changed path with a line break or control character runs every check, fullOn included', () => {
+  for (const odd of ['app/we\nird.tsx', 'docs/a\rb.md', 'x\u2028y', 'tab\there.txt', 'del\u007f.txt']) {
+    const s = selectChecks(project.checks, ['lib/**'], ['docs/a.md', odd]);
+    assert.deepEqual(skipped(s), [], JSON.stringify(odd));
+    assert.match(s[0].reason, /line break or control character/);
+  }
+});
+
+test('changes to Flow scripts and its config always run every check', () => {
+  for (const file of [
+    '.rallypoint/scripts/flow.mjs',
+    '.rallypoint/scripts/lib/flow-checks.mjs',
+    '.rallypoint/config.json',
+    '.rallypoint/flow.json',
+  ]) {
+    const s = selectChecks(project.checks, [], ['docs/a.md', file]);
+    assert.deepEqual(skipped(s), [], file);
+  }
+  assert.match(selectChecks(project.checks, [], ['.rallypoint/scripts/flow.mjs'])[0].reason, /a Flow script changed/);
+  // Neighbouring paths are not the gate.
+  assert.deepEqual(skipped(selectChecks(project.checks, [], ['.rallypoint/roles/worker.md'])), ['sql', 'browser', 'npm run check:compliance']);
+});
+
+test('globs with backslashes are refused with a clear error, and matching is case-sensitive', () => {
+  assert.throws(() => matchesGlob('app\\**', 'app/a.tsx'), /contains a backslash/);
+  assert.throws(() => config([{ run: 'x', paths: ['app\\**'] }]), /contains a backslash/);
+  assert.throws(() => config(['x'], { fullOn: ['app\\**'] }), /contains a backslash/);
+  assert.ok(matchesGlob('app/**', 'app/other.tsx'));
+  assert.ok(!matchesGlob('app/**', 'App/other.tsx'));
+  assert.ok(!matchesGlob('App/**', 'app/other.tsx'));
+  // A case variant is a different path: it does not select the check.
+  assert.deepEqual(skipped(select('App/other.tsx')), ['sql', 'browser', 'npm run check:compliance']);
+});
+
+test('deleted files count as changed, including deletions under Flow scripts', () => {
+  const root = mkdtempSync(join(tmpdir(), 'rp-flow-delete-'));
+  try {
+    const origin = join(root, 'origin.git');
+    const work = join(root, 'work');
+    const run = (cwd, ...args) =>
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd, encoding: 'utf8' });
+    const write = (path, text) => {
+      mkdirSync(dirname(join(work, path)), { recursive: true });
+      writeFileSync(join(work, path), text);
+    };
+    mkdirSync(origin);
+    run(origin, 'init', '--bare', '-b', 'main');
+    mkdirSync(work);
+    run(work, 'init', '-b', 'main');
+    run(work, 'remote', 'add', 'origin', origin);
+    for (const path of ['app/gone.tsx', 'App/Case.tsx', 'docs/keep.md', '.rallypoint/scripts/flow.mjs']) write(path, 'x');
+    run(work, 'add', '.');
+    run(work, 'commit', '-m', 'base');
+    run(work, 'push', 'origin', 'main');
+    const git = (args) => run(work, ...args);
+
+    run(work, 'checkout', '-b', 'deleted');
+    run(work, 'rm', '-q', 'app/gone.tsx');
+    run(work, 'commit', '-m', 'delete ui file');
+    let diff = changedFiles(git, 'main');
+    assert.deepEqual(diff.files, ['app/gone.tsx']);
+    let s = selectChecks(project.checks, project.fullOn, diff.files);
+    assert.deepEqual(names(s), ['npm run lint', 'browser', 'npm run check:compliance']);
+
+    run(work, 'checkout', '-q', 'main');
+    run(work, 'checkout', '-b', 'newline');
+    write('app/we\nird.tsx', 'x');
+    write('docs/only.md', 'x');
+    run(work, 'add', '.');
+    run(work, 'commit', '-m', 'newline in path');
+    diff = changedFiles(git, 'main');
+    assert.ok(diff.files.includes('app/we\nird.tsx'), 'git reports the path with its line break');
+    s = selectChecks(project.checks, project.fullOn, diff.files);
+    assert.deepEqual(skipped(s), []);
+    assert.match(s[0].reason, /line break or control character/);
+
+    run(work, 'checkout', '-q', 'main');
+    run(work, 'checkout', '-b', 'gate');
+    run(work, 'rm', '-q', '.rallypoint/scripts/flow.mjs');
+    run(work, 'commit', '-m', 'delete flow script');
+    diff = changedFiles(git, 'main');
+    assert.deepEqual(diff.files, ['.rallypoint/scripts/flow.mjs']);
+    assert.deepEqual(skipped(selectChecks(project.checks, project.fullOn, diff.files)), []);
+
+    run(work, 'checkout', '-q', 'main');
+    run(work, 'checkout', '-b', 'case');
+    run(work, 'rm', '-q', 'App/Case.tsx');
+    run(work, 'commit', '-m', 'delete case variant');
+    diff = changedFiles(git, 'main');
+    assert.deepEqual(diff.files, ['App/Case.tsx']);
+    assert.deepEqual(skipped(selectChecks(project.checks, project.fullOn, diff.files)), ['sql', 'browser', 'npm run check:compliance']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

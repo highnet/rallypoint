@@ -266,7 +266,7 @@ test('deleted files count as changed, including deletions under Flow scripts', (
     mkdirSync(work);
     run(work, 'init', '-b', 'main');
     run(work, 'remote', 'add', 'origin', origin);
-    for (const path of ['app/gone.tsx', 'App/Case.tsx', 'docs/keep.md', '.rallypoint/scripts/flow.mjs']) write(path, 'x');
+    for (const path of ['app/gone.tsx', 'Other/Case.tsx', 'docs/keep.md', '.rallypoint/scripts/flow.mjs']) write(path, 'x');
     run(work, 'add', '.');
     run(work, 'commit', '-m', 'base');
     run(work, 'push', 'origin', 'main');
@@ -315,10 +315,10 @@ test('deleted files count as changed, including deletions under Flow scripts', (
 
     run(work, 'checkout', '-q', 'main');
     run(work, 'checkout', '-b', 'case');
-    run(work, 'rm', '-q', 'App/Case.tsx');
+    run(work, 'rm', '-q', 'Other/Case.tsx');
     run(work, 'commit', '-m', 'delete case variant');
     diff = changedFiles(git, 'main');
-    assert.deepEqual(diff.files, ['App/Case.tsx']);
+    assert.deepEqual(diff.files, ['Other/Case.tsx']);
     assert.deepEqual(skipped(selectChecks(project.checks, project.fullOn, diff.files)), ['sql', 'browser', 'npm run check:compliance']);
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -281,22 +281,29 @@ test('deleted files count as changed, including deletions under Flow scripts', (
     assert.deepEqual(names(s), ['npm run lint', 'browser', 'npm run check:compliance']);
 
     run(work, 'checkout', '-q', 'main');
-    run(work, 'checkout', '-b', 'newline');
-    // Windows cannot hold a line break in a file name, so this entry is built through
-    // git's index and never written to disk (hash-object, then update-index --index-info -z).
-    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: work, input: 'x', encoding: 'utf8' }).trim();
-    execFileSync('git', ['update-index', '--add', '-z', '--index-info'], {
-      cwd: work,
-      input: '100644 ' + blob + '\tapp/we\nird.tsx\0',
-    });
-    write('docs/only.md', 'x');
-    run(work, 'add', 'docs/only.md');
-    run(work, 'commit', '-m', 'newline in path');
-    diff = changedFiles(git, 'main');
-    assert.ok(diff.files.includes('app/we\nird.tsx'), 'git reports the path with its line break');
-    s = selectChecks(project.checks, project.fullOn, diff.files);
-    assert.deepEqual(skipped(s), []);
-    assert.match(s[0].reason, /line break or control character/);
+    // Windows cannot hold a line break in a file name, and Git for Windows refuses such an
+    // index entry too ("Ignoring path"), so this step only runs elsewhere. The unit tests
+    // above cover line breaks in paths on every platform.
+    if (process.platform === 'win32') {
+      console.log('Skipping the real-repository line-break step on win32: Git for Windows cannot store a path containing a line break.');
+    } else {
+      run(work, 'checkout', '-b', 'newline');
+      // Windows cannot hold a line break in a file name, so this entry is built through
+      // git's index and never written to disk (hash-object, then update-index --index-info -z).
+      const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: work, input: 'x', encoding: 'utf8' }).trim();
+      execFileSync('git', ['update-index', '--add', '-z', '--index-info'], {
+        cwd: work,
+        input: '100644 ' + blob + '\tapp/we\nird.tsx\0',
+      });
+      write('docs/only.md', 'x');
+      run(work, 'add', 'docs/only.md');
+      run(work, 'commit', '-m', 'newline in path');
+      diff = changedFiles(git, 'main');
+      assert.ok(diff.files.includes('app/we\nird.tsx'), 'git reports the path with its line break');
+      s = selectChecks(project.checks, project.fullOn, diff.files);
+      assert.deepEqual(skipped(s), []);
+      assert.match(s[0].reason, /line break or control character/);
+    }
 
     run(work, 'checkout', '-q', 'main');
     run(work, 'checkout', '-b', 'gate');

@@ -158,6 +158,16 @@ try {
   assert.match(blind, /could not compute the diff/);
   assert.match(readFileSync(join(cwd, "last-report"), "utf8"), /Scope: 2 of 2 checks selected\./);
 
+  // A plain-string configuration posts exactly the old one-line comment, with no scope detail.
+  writeFileSync(join(cwd, ".rallypoint/flow.json"), JSON.stringify({ checks: ["node -e 0"], timeoutSeconds: 30 }));
+  commit("plain checks", ".rallypoint/flow.json", "docs/plain.md");
+  run(watch, 0);
+  assert.equal(readFileSync(join(cwd, "last-report"), "utf8"), "Rallypoint Flow · Passed · " + git("rev-parse", "HEAD"));
+  writeFileSync(join(cwd, ".rallypoint/flow.json"), JSON.stringify({ checks: ['node -e "process.exit(1)"'], timeoutSeconds: 30 }));
+  rmSync(merged, { force: true });
+  commit("plain failing check", ".rallypoint/flow.json");
+  run(watch, 2);
+  assert.equal(readFileSync(join(cwd, "last-report"), "utf8"), "Rallypoint Flow · Failed · " + git("rev-parse", "HEAD"));
   console.log("Flow smoke tests passed.");
 } finally {
   rmSync(cwd, { force: true, recursive: true });

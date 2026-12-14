@@ -62,14 +62,21 @@ is still a check that always runs, so existing configurations work unchanged.
 - The watcher diffs the head against the merge-base with the integration
   branch (after fetching it). A check with `paths` runs when at least one changed
   file matches. A check without `paths` always runs.
-- `fullOn` lists paths that run every check. A change to
-  `.rallypoint/flow.json` always runs every check, so a pull request cannot
+- `fullOn` lists paths that run every check. Changes to
+  `.rallypoint/flow.json`, `.rallypoint/config.json` or anything under
+  `.rallypoint/scripts/` always run every check, so a pull request cannot
   narrow its own gate.
+- A changed path that contains a line break or another control character
+  (git allows them in file names) runs every check.
 - Fail safe: if the diff cannot be computed, is empty, or selects no check,
   every check runs.
 - Globs are matched against the repository-relative path. `**` crosses
   directories, `*` and `?` do not, and `{a,b}` alternates. Paths such as
-  `..` or a leading `/` are refused. Names must be unique.
+  `..` or a leading `/` are refused, and so is a backslash: write `/`
+  between segments. Names must be unique. Matching is case-sensitive
+  (`App/x.tsx` does not match `app/**`), so list every spelling a
+  case-insensitive checkout could produce, or put the path in `fullOn`.
+  The gate paths (`.rallypoint/flow.json`, `.rallypoint/config.json` and `.rallypoint/scripts/`) are matched case-sensitively too.
 - The watcher prints `RUN` or `SKIPPED` with the reason for each check. The
   recorded result keeps its first line (`Rallypoint Flow · Passed · <sha>`) and
   lists what was selected, passed or failed, and each skipped check with the

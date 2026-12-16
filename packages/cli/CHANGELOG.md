@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.19.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.18.0...rallypoint-v0.19.0) (2026-12-16)
+
+
+### Features
+
+* add Rallypoint Flow and shared delivery components ([1ebbd86](https://github.com/highnet/rallypoint/commit/1ebbd862823e9c5fce35984c0864022926d4b880))
+* scope Flow checks to the files a pull request changed ([989f3d1](https://github.com/highnet/rallypoint/commit/989f3d1604b90c98725116655600d86bb6d16068))
+
+
+### Bug Fixes
+
+* clarify independent flow reviewer lineage ([adf6475](https://github.com/highnet/rallypoint/commit/adf6475f940a531a568f02e86287858331a382cf))
+* fail safe on line breaks in paths and on Flow script changes ([fb83ec5](https://github.com/highnet/rallypoint/commit/fb83ec59e4dc09813ace147188ff3c6e7f868f09))
+* **flow:** preserve leading whitespace in scoped diffs ([2ea3da4](https://github.com/highnet/rallypoint/commit/2ea3da4ddf7952691ee20fea59acf4b4831adf9c))
+* honor carried review verdicts in flow ([b61c6e0](https://github.com/highnet/rallypoint/commit/b61c6e0f39e72234f53f2b0f5e808365514a605a))
+* include review helper in flow installs ([7ad43d8](https://github.com/highnet/rallypoint/commit/7ad43d8f37cc27531970e7f029fd1af8eb0f5b18))
+* preserve concurrent claim branch state ([c22ecf5](https://github.com/highnet/rallypoint/commit/c22ecf55b07567bc6d2fda9a0b15ea6326ff5e80))
+* ship protocol declarations for strict TypeScript dashboards ([43c72ba](https://github.com/highnet/rallypoint/commit/43c72ba2e7306b019a8eb2eb9b2a656bf30c4da4))
+* start claim branches at current integration tip ([b8d2a1f](https://github.com/highnet/rallypoint/commit/b8d2a1f2dc41de5d7b0775ed0f1de47b2e258254))
+
 ## [0.18.0](https://github.com/highnet/rallypoint/compare/rallypoint-v0.17.1...rallypoint-v0.18.0) (2026-12-11)
 
 

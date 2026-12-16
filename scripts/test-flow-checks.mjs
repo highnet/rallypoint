@@ -347,6 +347,14 @@ test('a NUL-separated diff that does not end in NUL runs every check', () => {
 });
 
 test('a leading-tab path through the real git runner runs every check', () => {
+  if (process.platform === 'win32') {
+    // Git for Windows prints "Ignoring path" and drops a leading tab, so the
+    // fixture cannot be committed there. The selection rule is still checked.
+    const selected = selectChecks(project.checks, project.fullOn, ['\tleading.tsx']);
+    assert.deepEqual(skipped(selected), []);
+    console.log('Skipping the real-repository leading-tab step on win32: Git for Windows ignores a path that starts with a tab.');
+    return;
+  }
   const root = mkdtempSync(join(tmpdir(), 'rp-flow-tab-'));
   try {
     const origin = join(root, 'origin.git');

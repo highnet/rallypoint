@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
+import { runGit } from '../registry/rallypoint/.rallypoint/scripts/lib/gh.mjs';
 import {
   changedFiles,
   matchesGlob,
@@ -320,6 +321,75 @@ test('deleted files count as changed, including deletions under Flow scripts', (
     diff = changedFiles(git, 'main');
     assert.deepEqual(diff.files, ['Other/Case.tsx']);
     assert.deepEqual(skipped(selectChecks(project.checks, project.fullOn, diff.files)), ['sql', 'browser', 'npm run check:compliance']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('globs that can never match a file are refused', () => {
+  assert.throws(() => matchesGlob('./app/**', 'app/a.tsx'), /must not start with "\.\/"/);
+  assert.throws(() => matchesGlob('app/', 'app/a.tsx'), /must not end with "\/"/);
+  assert.throws(() => config([{ run: 'x', paths: ['./app/**'] }]), /must not start with "\.\/"/);
+  assert.throws(() => config([{ run: 'x', paths: ['app/'] }]), /must not end with "\/"/);
+});
+
+test('a NUL-separated diff that does not end in NUL runs every check', () => {
+  const diff = changedFiles((args) => {
+    if (args[0] === 'merge-base') return 'a'.repeat(40);
+    if (args[0] === 'diff') return 'app/page.tsx';
+    return '';
+  }, 'main');
+  assert.match(diff.error, /does not end in NUL/);
+  assert.deepEqual(
+    skipped(selectChecks(project.checks, project.fullOn, diff.error ? null : diff.files, diff.error)),
+    [],
+  );
+});
+
+test('a leading-tab path through the real git runner runs every check', () => {
+  if (process.platform === 'win32') {
+    // Git for Windows prints "Ignoring path" and drops a leading tab, so the
+    // fixture cannot be committed there. The selection rule is still checked.
+    const selected = selectChecks(project.checks, project.fullOn, ['\tleading.tsx']);
+    assert.deepEqual(skipped(selected), []);
+    console.log('Skipping the real-repository leading-tab step on win32: Git for Windows ignores a path that starts with a tab.');
+    return;
+  }
+  const root = mkdtempSync(join(tmpdir(), 'rp-flow-tab-'));
+  try {
+    const origin = join(root, 'origin.git');
+    const work = join(root, 'work');
+    const run = (cwd, ...args) =>
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], {
+        cwd,
+        encoding: 'utf8',
+      });
+    mkdirSync(origin);
+    run(origin, 'init', '--bare', '-b', 'main');
+    mkdirSync(work);
+    run(work, 'init', '-b', 'main');
+    run(work, 'remote', 'add', 'origin', origin);
+    writeFileSync(join(work, 'docs-keep.md'), 'x');
+    run(work, 'add', '.');
+    run(work, 'commit', '-m', 'base');
+    run(work, 'push', 'origin', 'main');
+    run(work, 'checkout', '-b', 'tabbed');
+    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+      cwd: work,
+      input: 'x',
+      encoding: 'utf8',
+    }).trim();
+    execFileSync('git', ['update-index', '--add', '-z', '--index-info'], {
+      cwd: work,
+      input: `100644 ${blob}\t\tleading.tsx\0`,
+    });
+    run(work, 'commit', '-m', 'leading tab');
+    const diff = changedFiles((args) => runGit(args, { cwd: work }), 'main');
+    assert.equal(diff.error, undefined);
+    assert.ok(diff.files.includes('\tleading.tsx'), 'the leading tab survived the real git runner');
+    const selected = selectChecks(project.checks, project.fullOn, diff.files);
+    assert.deepEqual(skipped(selected), []);
+    assert.match(selected[0].reason, /control character/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

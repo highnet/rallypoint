@@ -108,12 +108,35 @@ const binaryIn =
  */
 export const ghBinary = binaryIn();
 
-/** @param {string[]} args */
-export const git = (...args) =>
-  execFileSync("git", args, {
+/**
+ * Run git and return stdout.
+ *
+ * NUL-separated output (`-z`) is returned unchanged. `trim()` would strip a
+ * path that sorts first and starts with a tab, newline, or space, so the
+ * control-character fail-safe in `changedFiles` would never see it.
+ * Any other command is trimmed, which is what every existing caller expects.
+ * A non-empty `-z` result that does not end in NUL is refused.
+ *
+ * @param {string[]} args
+ * @param {{ cwd?: string }} [options]
+ */
+export const runGit = (args, { cwd } = {}) => {
+  const output = execFileSync("git", args, {
+    cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
+  });
+  if (args.includes("-z")) {
+    if (output !== "" && !output.endsWith("\0")) {
+      throw new Error("git -z output does not end in NUL");
+    }
+    return output;
+  }
+  return output.trim();
+};
+
+/** @param {string[]} args */
+export const git = (...args) => runGit(args);
 
 /**
  * Whether the `gh` binary is runnable, asked once and before any request so a

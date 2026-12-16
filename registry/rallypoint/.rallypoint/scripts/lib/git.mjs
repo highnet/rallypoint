@@ -28,11 +28,21 @@ const sanitisedEnv = () => {
  * @param {string[]} args
  * @param {{ input?: string, cwd?: string }} [options]
  */
-export const git = (args, { input, cwd } = {}) =>
-  execFileSync("git", args, {
+export const git = (args, { input, cwd } = {}) => {
+  const output = execFileSync("git", args, {
     encoding: "utf8",
     stdio: ["pipe", "pipe", "pipe"],
     cwd,
     input,
     env: sanitisedEnv(),
-  }).trim();
+  });
+  // Same rule as `gh.mjs`'s runner: NUL-separated diffs keep leading
+  // whitespace, and a non-empty result that does not end in NUL is refused.
+  if (args.includes("-z")) {
+    if (output !== "" && !output.endsWith("\0")) {
+      throw new Error("git -z output does not end in NUL");
+    }
+    return output;
+  }
+  return output.trim();
+};

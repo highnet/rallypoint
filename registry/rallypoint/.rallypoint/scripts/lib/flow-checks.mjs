@@ -40,6 +40,10 @@ export function globToRegExp(glob) {
   if (typeof glob !== "string" || !glob.trim()) throw Error("Glob must be a non-empty string.");
   if (glob.startsWith("/") || glob.split("/").includes("..")) throw Error('Glob "' + glob + '" must be repository-relative.');
   if (glob.includes("\\")) throw Error('Glob "' + glob + '" contains a backslash. Use "/" between path segments.');
+  // `./app/**` and `app/` compile, then match nothing, so the check is skipped
+  // on every diff. Refuse them instead of validating a gate that cannot fire.
+  if (glob.startsWith("./")) throw Error('Glob "' + glob + '" must not start with "./".');
+  if (glob.endsWith("/")) throw Error('Glob "' + glob + '" must not end with "/"; it would never match a file.');
   let depth = 0;
   let out = "";
   for (let i = 0; i < glob.length; i++) {
@@ -145,7 +149,13 @@ export function changedFiles(git, integrationBranch, head = "HEAD") {
     try { git(["fetch", "--quiet", "origin", integrationBranch]); } catch { /* a stale ref only widens the diff */ }
     const base = git(["merge-base", head, "origin/" + integrationBranch]).trim();
     if (!/^[0-9a-f]{40,64}$/.test(base)) return { error: "no merge-base with origin/" + integrationBranch };
-    const files = git(["diff", "--name-only", "--no-renames", "-z", base, head]).split("\0").filter(Boolean);
+    // The runner must return this untrimmed. A diff that does not end in NUL
+    // was trimmed or truncated; fail safe rather than skip checks.
+    const diff = git(["diff", "--name-only", "--no-renames", "-z", base, head]);
+    if (typeof diff !== "string" || (diff !== "" && !diff.endsWith("\0"))) {
+      return { error: "the NUL-separated diff does not end in NUL" };
+    }
+    const files = diff.split("\0").filter(Boolean);
     return { base, files };
   } catch (error) {
     return { error: String(error?.message ?? error).split("\n")[0].slice(0, 160) };
